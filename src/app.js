@@ -3,6 +3,8 @@ import {
   readReceipt, readStatement, receiptFields, savedMerchantCategory, similarTransaction,
 } from './model.js'
 import { redactLedgerDescription } from './privacy.js'
+import { firebaseEnabled } from './firebase-config.js'
+import { signIn, signUp, signOutAccount, syncNow, watchAccount } from './cloud.js'
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
@@ -63,6 +65,7 @@ function storeLedger(change, message) {
     const status = el('notice')
     status.textContent = message
     status.hidden = false
+    if (cloudUser) void runSync()
     return true
   } catch {
     return false
@@ -726,6 +729,111 @@ window.addEventListener('storage', (event) => {
     el('notice').hidden = false
   }
 })
+
+// ---- Account sync (Firebase) -------------------------------------------
+// Sign-in stays optional: with no Firebase project configured the app behaves
+// exactly as before, local-only, and the account controls stay hidden.
+const accountDialog = el('account-dialog')
+const accountForm = el('account-form')
+let creatingAccount = false
+let cloudUser = null
+let syncing = false
+
+function showNotice(message) {
+  const status = el('notice')
+  status.textContent = message
+  status.hidden = false
+}
+
+function updateAccountUi() {
+  const signedIn = Boolean(cloudUser)
+  el('nav-account').hidden = !firebaseEnabled || signedIn
+  el('account-box').hidden = !signedIn
+  el('cloud-privacy').hidden = !signedIn
+  el('local-privacy').hidden = signedIn
+  if (signedIn) el('account-email').textContent = cloudUser.email
+}
+
+async function runSync(message) {
+  if (!cloudUser || syncing) return
+  syncing = true
+  try {
+    ledger = await syncNow(cloudUser, readLedger())
+    localStorage.setItem(storageKey, JSON.stringify(ledger))
+    render()
+    if (message) showNotice(message)
+  } catch {
+    showNotice('Could not reach the sync service. Your ledger is still saved in this browser.')
+  } finally {
+    syncing = false
+  }
+}
+
+async function handleAccountChange(user) {
+  cloudUser = user
+  updateAccountUi()
+  if (user) {
+    await runSync('Signed in as ' + user.email + '. Ledger synced across your devices.')
+    accountDialog.close()
+  }
+}
+
+function setCreating(next) {
+  creatingAccount = next
+  el('account-save').textContent = next ? 'Create account' : 'Sign in'
+  el('account-toggle').textContent = next ? 'Sign in instead' : 'Create account instead'
+  accountForm.elements.password.autocomplete = next ? 'new-password' : 'current-password'
+}
+
+el('nav-account').addEventListener('click', () => {
+  setCreating(false)
+  recordFeedback('')
+  el('account-feedback').hidden = true
+  accountDialog.showModal()
+  accountForm.elements.email.focus()
+})
+
+el('account-toggle').addEventListener('click', () => setCreating(!creatingAccount))
+
+accountForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const feedback = el('account-feedback')
+  const email = accountForm.elements.email.value.trim()
+  const password = accountForm.elements.password.value
+  const action = creatingAccount ? signUp : signIn
+  // The auth state watcher in watchAccount() picks up the session change.
+  action(email, password).catch((error) => {
+    feedback.textContent = readableAuthError(error?.code)
+    feedback.hidden = false
+  })
+})
+
+function readableAuthError(code) {
+  const messages = {
+    'auth/invalid-email': 'Enter a valid email address.',
+    'auth/missing-password': 'Enter your password.',
+    'auth/weak-password': 'Choose a password of at least 8 characters.',
+    'auth/email-already-in-use': 'An account with this email already exists. Try signing in.',
+    'auth/invalid-credential': 'The email or password is incorrect.',
+    'auth/wrong-password': 'The email or password is incorrect.',
+    'auth/user-not-found': 'The email or password is incorrect.',
+    'auth/too-many-requests': 'Too many attempts. Try again later.',
+    'auth/network-request-failed': 'Could not reach the sign-in service. Check your connection.',
+  }
+  return messages[code] ?? 'Could not sign in. Check your email and password and try again.'
+}
+
+el('account-signout').addEventListener('click', async () => {
+  try {
+    await signOutAccount()
+  } catch {
+    showNotice('Could not sign out. Try again.')
+  }
+})
+
+if (firebaseEnabled) {
+  watchAccount(handleAccountChange).start()
+}
 try {
   ledger = readLedger()
 } catch {

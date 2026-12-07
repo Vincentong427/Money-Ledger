@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: money-ledger
+    runtime: static
+    buildCommand: npm ci && npm run build
+    publishDir: dist
+    pullRequests:
+      autoPreview: false
+    headers:
+      - path: "/*"
+        name: X-Content-Type-Options
+        value: nosniff

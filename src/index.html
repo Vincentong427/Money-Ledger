@@ -35,6 +35,8 @@
     <symbol id="icon-basket" viewBox="0 0 24 24"><path d="M3 10h18l-3 10H6zM7 10l4-6m6 6-4-6M10 13v4m4-4v4"/></symbol>
     <symbol id="icon-health" viewBox="0 0 24 24"><path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5z"/></symbol>
     <symbol id="icon-other" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3h8M9 11h6"/></symbol>
+    <symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 8.5 3.5 3.5 0 0 1 17.5 18Z"/><path d="M12 12v6m-2.5-3.5L12 12l2.5 2.5"/></symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
   </svg>
   <a href="#overview" class="skip-link">Skip to content</a>
   <div class="layout">
@@ -45,7 +47,13 @@
         <a href="#transactions"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Transactions</a>
         <button id="nav-import" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Import CSV</button>
       </nav>
-      <p class="privacy"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-lock"></use></svg> Stored in this browser</p>
+      <button id="nav-account" type="button" class="account-entry" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-user"></use></svg> Sign in to sync</button>
+      <div class="account" id="account-box" hidden>
+        <p class="account-email" id="account-email"></p>
+        <button id="account-signout" type="button" class="text-button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg> Sign out</button>
+      </div>
+      <p class="privacy" id="local-privacy"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-lock"></use></svg> Stored in this browser</p>
+      <p class="privacy" id="cloud-privacy" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-cloud"></use></svg> Synced to your account</p>
     </aside>
     <main id="overview" tabindex="-1">
       <header class="page-heading">
@@ -206,6 +214,22 @@
       <div class="dialog-actions">
         <button type="button" class="secondary" data-close>Cancel</button>
         <button type="submit" class="primary" id="import-save">Import selected</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <div class="dialog-heading"><h2 id="account-title">Account</h2><button type="button" class="close" data-close aria-label="Close account form"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
+    <form id="account-form">
+      <div class="fields">
+        <label class="wide">Email<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+        <label class="wide">Password<input name="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required></label>
+      </div>
+      <p class="form-message" id="account-feedback" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button type="submit" class="primary" id="account-save">Sign in</button>
+        <button type="button" class="text-button" id="account-toggle">Create account instead</button>
       </div>
     </form>
   </dialog>

@@ -14,6 +14,8 @@ A browser-based MYR ledger for people who keep payment screenshots and want to t
 
 English and Bahasa Melayu screenshots are read on-device by [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best). [Papa Parse](https://www.papaparse.com/) reads and writes CSV. Screenshots and raw OCR text are temporary. Only the reviewed fields are stored in the current browser. Clear browser data to remove the ledger, and keep a private CSV backup if you need to move between devices.
 
+**Optional account sync.** The app can offer email sign-in backed by Firebase Authentication and Firestore, so one account can be used across devices. Sync is opt-in: the sidebar shows a sign-in button only when a Firebase project is configured in `src/firebase-config.js`, and the published demo runs unconfigured, staying fully local. Signed-in ledgers are merged by transaction id across devices, and signing out leaves the local copy in place.
+
 ## Run locally
 
 With Node.js 24 and npm installed:
@@ -26,6 +28,8 @@ npm.cmd run dev
 ```
 
 Open http://127.0.0.1:4317. The same static build is deployed by GitHub Pages.
+
+**Deploy on Render.** The repository includes a `render.yaml` describing a static site. In Render, choose **New → Web Service**, connect the GitHub repository, and Render reads this blueprint to build (`npm ci && npm run build`) and publish `dist` at a public URL such as `https://money-ledger.onrender.com`. Add that URL to the Firebase console's authorised domains once account sync is configured.
 
 ## CSV format
 
