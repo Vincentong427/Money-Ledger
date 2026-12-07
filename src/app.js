@@ -2,6 +2,7 @@ import {
   categories, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
   readReceipt, readStatement, similarTransaction,
 } from './model.js'
+import { redactLedgerDescription } from './privacy.js'
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
@@ -231,7 +232,7 @@ recordForm.addEventListener('input', () => {
 recordForm.addEventListener('submit', (event) => {
   event.preventDefault()
   if (staged?.sample) return
-  const description = fields.description.value.trim()
+  const description = redactLedgerDescription(fields.description.value)
   const cents = parseMoney(fields.amount.value)
   const date = parseDate(fields.date.value)
   const kind = fields.kind.value

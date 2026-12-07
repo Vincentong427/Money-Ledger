@@ -1,4 +1,5 @@
 import Papa from './vendor/papaparse.mjs'
+import { redactLedgerDescription } from './privacy.js'
 
 export const kinds = ['expense', 'income', 'transfer']
 export const categories = ['Food & drink', 'Transport', 'Shopping', 'Bills', 'Groceries', 'Health', 'Salary', 'Other']
@@ -87,7 +88,7 @@ export function readReceipt(text) {
   return {
     amount: amount !== null && !foreignCurrency ? (Math.abs(amount) / 100).toFixed(2) : '',
     date: new Set(dates).size === 1 ? dates[0] : '',
-    description: target.slice(0, 100),
+    description: redactLedgerDescription(target).slice(0, 100),
     kind,
     category: guessCategory(target, kind),
     source,
@@ -118,7 +119,7 @@ export function readStatement(csv) {
   let skipped = 0
   parsed.data.forEach((item, index) => {
     const date = parseDate(item.date ?? item.transactiondate ?? item.tarikh)
-    const description = (item.description ?? item.merchant ?? item.details ?? item.keterangan ?? '').trim()
+    const description = redactLedgerDescription(item.description ?? item.merchant ?? item.details ?? item.keterangan ?? '')
     const debit = parseMoney(item.debit ?? item.expense)
     const credit = parseMoney(item.credit ?? item.income)
     const signed = parseMoney(item.amount ?? item.amaun)

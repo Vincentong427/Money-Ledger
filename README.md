@@ -33,6 +33,8 @@ Use `Date,Description,Amount,Type,Category`, or separate `Debit` and `Credit` co
 
 ## Competition evidence
 
+The team can verify the development contribution in the ILMUcode task **Redact Ledger Description with JS Tests** from 7 December 2026. Its two-pass design helped shape the English and Bahasa Melayu identifier filter, reviewed and tested before use. ILMUcode was used for development. The running site reads receipts locally and requires no AI service credentials.
+
 The demo uses fictional receipts to demonstrate the workflow. A separate, consenting person outside the team must use the product, with their approved proof submitted through the official portal. Keep personal and financial account information out of demo and proof materials. Enable judge access only through the public demo and repository links.
 
 The [ILMUcode Jom Bina competition page](https://hackathon.ilmu.ai/competitions/2) lists the required submission materials. Confirm team eligibility and use the 8 December 2026, 11:59 a.m. MYT cutoff stated in section 9.1 of the competition terms.

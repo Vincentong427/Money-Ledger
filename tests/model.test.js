@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Papa from 'papaparse'
+import { redactLedgerDescription } from '../src/privacy.js'
 globalThis.Papa = Papa
 const { exportStatement, parseDate, parseMoney, readReceipt, readStatement, similarTransaction } = await import('../src/model.js')
 
@@ -37,4 +38,16 @@ test('retains transfer type and IDs across a CSV backup round trip', () => {
   assert.ok(similarTransaction(original, { ...restored, description: 'TNG  RELOAD' }))
   assert.ok(!similarTransaction(original, { ...restored, kind: 'expense' }))
   assert.match(exportStatement([{ ...original, description: '=1+1' }]), /"'=1\+1"/)
+})
+
+test('removes labeled and grouped account identifiers but keeps ordinary merchant text and dates', () => {
+  assert.equal(redactLedgerDescription('7-Eleven, 07/12/2026'), '7-Eleven, 07/12/2026')
+  assert.equal(redactLedgerDescription('Coffee Payment reference: AB123XZ'), 'Coffee [redacted]')
+  assert.equal(redactLedgerDescription('Bil No. Akaun: 1234 5678'), 'Bil [redacted]')
+  assert.equal(redactLedgerDescription('Contoh 4200-1111-2222-3333'), 'Contoh [redacted]')
+})
+
+test('redacts statement descriptions before import preview or storage', () => {
+  const result = readStatement('Date,Description,Amount,Type\n2026-12-07,Contoh 018888888888,5.00,expense')
+  assert.equal(result.records[0].description, 'Contoh [redacted]')
 })
