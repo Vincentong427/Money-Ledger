@@ -3,7 +3,7 @@
 // script tags would expose no globals. Nothing here runs unless a Firebase
 // project is configured and the user opens sign-in.
 import { firebaseConfig } from './firebase-config.js'
-import { mergeLedgers, sanitizeCloudLedger } from './sync.js'
+import { mergeLedgerStates, sanitizeCloudLedger, sanitizeDeletedIds } from './sync.js'
 
 const VERSION = '13.4.0'
 const module = (name) => import(`https://www.gstatic.com/firebasejs/${VERSION}/firebase-${name}.js`)
@@ -28,29 +28,25 @@ export function setAccountHandler(handler) {
 
 const cloudDocPath = (uid) => ['ledgers', uid, 'private', 'transactions']
 
-async function readCloudLedger(firestoreApi, uid) {
-  const { getFirestore, doc, getDoc } = firestoreApi
-  const store = getFirestore()
-  const snapshot = await getDoc(doc(store, ...cloudDocPath(uid)))
-  return sanitizeCloudLedger(snapshot.exists() ? snapshot.data().records : [])
-}
-
-async function writeCloudLedger(firestoreApi, uid, records) {
-  const { getFirestore, doc, setDoc } = firestoreApi
-  const store = getFirestore()
-  await setDoc(doc(store, ...cloudDocPath(uid)), { records, savedAt: Date.now() })
-}
-
-// Pull remote changes, merge with the caller's local copy, and push the
-// result. Returns the merged ledger so the caller can adopt it.
-export async function syncNow(user, localRecords) {
+export async function syncNow(user, local) {
   const { firestoreApi } = await loadSdk()
-  const cloudRecords = await readCloudLedger(firestoreApi, user.uid)
-  const { merged } = mergeLedgers(localRecords, cloudRecords)
-  if (JSON.stringify(merged) !== JSON.stringify(cloudRecords)) {
-    await writeCloudLedger(firestoreApi, user.uid, merged)
-  }
-  return merged
+  const { getFirestore, doc, runTransaction } = firestoreApi
+  const store = getFirestore()
+  const ref = doc(store, ...cloudDocPath(user.uid))
+
+  return runTransaction(store, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    const saved = snapshot.data() ?? {}
+    const cloud = {
+      records: sanitizeCloudLedger(saved.records),
+      deletedIds: sanitizeDeletedIds(saved.deletedIds),
+    }
+    const merged = mergeLedgerStates(local, cloud)
+    if (JSON.stringify(merged) !== JSON.stringify(cloud)) {
+      transaction.set(ref, { ...merged, savedAt: Date.now() }, { merge: true })
+    }
+    return merged
+  })
 }
 
 export async function signIn(email, password) {

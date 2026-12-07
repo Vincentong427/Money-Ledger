@@ -9,6 +9,8 @@ import { addCategory, allCategories, categoryInUse, normalizeCategoryName, readC
 import { currencies, readBaseCurrency, readRates, recordCentsIn, writeRates } from './currency.js'
 import { addFixedExpense, applyFixedExpense, monthlyFixedCents, postedMonths, readFixedExpenses, removeFixedExpense } from './recurring.js'
 
+import { parseLedgerState } from './sync.js'
+
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
 const dates = new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeZone: 'UTC' })
@@ -63,21 +65,22 @@ let importing = false
 let importRows = []
 
 function readLedger() {
-  const saved = localStorage.getItem(storageKey)
-  const list = saved === null ? [] : JSON.parse(saved)
-  if (!Array.isArray(list)) throw new Error('Invalid stored ledger')
-  return list
+  return parseLedgerState(localStorage.getItem(storageKey)).records
 }
 
-function storeLedger(change, message) {
+function saveLedgerState(state) {
+  localStorage.setItem(storageKey, JSON.stringify(state.deletedIds.length ? state : state.records))
+  ledger = state.records
+  render()
+}
+
+function storeLedger(change, message, deletedId) {
   try {
-    const next = change(readLedger())
-    localStorage.setItem(storageKey, JSON.stringify(next))
-    ledger = next
-    render()
-    const status = el('notice')
-    status.textContent = message
-    status.hidden = false
+    const current = parseLedgerState(localStorage.getItem(storageKey))
+    const records = change(current.records, new Set(current.deletedIds))
+    if (deletedId && !current.deletedIds.includes(deletedId)) current.deletedIds.push(deletedId)
+    saveLedgerState({ records, deletedIds: current.deletedIds })
+    showNotice(message)
     if (cloudUser) void runSync()
     return true
   } catch {
@@ -511,7 +514,7 @@ el('remove-record').addEventListener('click', () => {
     recordFeedback('Confirm deletion to remove this transaction from your ledger.')
     return
   }
-  if (storeLedger((items) => items.filter((item) => item.id !== edit.id), 'Transaction deleted.')) {
+  if (storeLedger((items) => items.filter((item) => item.id !== edit.id), 'Transaction deleted.', edit.id)) {
     recordDialog.close()
     el('transactions-heading').focus()
   } else recordFeedback('Could not remove the transaction.')
@@ -690,9 +693,11 @@ importForm.addEventListener('submit', (event) => {
     el('import-status').textContent = 'Choose at least one transaction to import.'
     return
   }
-  const saved = storeLedger((items) => {
+  const saved = storeLedger((items, deletedIds) => {
     const ids = new Set(items.map((item) => item.id))
-    return [...selected.filter((item) => !ids.has(item.id)), ...items]
+    const imported = selected.filter((item) => !ids.has(item.id)).map((item) =>
+      deletedIds.has(item.id) ? { ...item, id: crypto.randomUUID() } : item)
+    return [...imported, ...items]
   }, 'CSV imported. Choose All dates to see transactions across months.')
   if (saved) {
     el('period').value = 'all'
@@ -835,7 +840,7 @@ function buildFixedList() {
     post.textContent = months.has(currentMonth) ? 'Posted' : 'Post this month'
     post.disabled = months.has(currentMonth)
     post.addEventListener('click', () => {
-      if (storeLedger((items2) => applyFixedExpense(items2, item, currentMonth).records, 'Fixed expense posted to ' + monthNames.format(new Date(currentMonth + '-01')) + '.')) {
+      if (storeLedger((items2, deletedIds) => applyFixedExpense(items2, item, currentMonth, deletedIds).records, 'Fixed expense posted to ' + monthNames.format(new Date(currentMonth + '-01')) + '.')) {
         buildFixedList()
       }
     })
@@ -992,10 +997,16 @@ async function runSync(message) {
   if (!cloudUser || syncing) return
   syncing = true
   try {
-    ledger = await syncNow(cloudUser, readLedger())
-    localStorage.setItem(storageKey, JSON.stringify(ledger))
-    render()
-    if (message) showNotice(message)
+    while (cloudUser) {
+      const user = cloudUser
+      const snapshot = localStorage.getItem(storageKey)
+      const synced = await syncNow(user, parseLedgerState(snapshot))
+      // A save or delete during this request may have changed the local ledger.
+      if (cloudUser?.uid !== user.uid || localStorage.getItem(storageKey) !== snapshot) continue
+      saveLedgerState(synced)
+      if (message) showNotice(message)
+      break
+    }
   } catch {
     showNotice('Could not reach the sync service. Your ledger is still saved in this browser.')
   } finally {

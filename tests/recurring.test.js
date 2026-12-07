@@ -60,3 +60,14 @@ test('monthly fixed totals sum only MYR items and corrupted storage is ignored',
   store.setItem('ringgit-ledger.fixed-expenses.v1', '[{"id":"x"}]')
   assert.deepEqual(readFixedExpenses(store), [])
 })
+
+test('re-posting a deleted fixed expense creates a fresh ID for the same month', () => {
+  const rent = addFixedExpense(storage(), { name: 'Fictional rental', cents: 120000, currency: 'MYR', category: 'Bills' }).item
+  const month = '2026-12'
+  const deleted = new Set([postFixedExpense(rent, month).id])
+  const retry = applyFixedExpense([], rent, month, deleted)
+  assert.equal(retry.added, true)
+  assert.ok(!deleted.has(retry.records[0].id))
+  assert.ok(postedMonths(retry.records, rent).has(month))
+  assert.equal(applyFixedExpense(retry.records, rent, month, deleted).added, false)
+})

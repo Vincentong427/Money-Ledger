@@ -73,13 +73,18 @@ export function postFixedExpense(item, month) {
 // Which months is this item already posted for? Derived from existing records.
 export function postedMonths(records, item) {
   const prefix = 'fixed-' + item.id + '-'
-  return new Set(records.filter((record) => record.id.startsWith(prefix)).map((record) => record.id.slice(prefix.length)))
+  return new Set(records.filter((record) => record.id.startsWith(prefix)).map((record) => record.id.slice(prefix.length, prefix.length + 7)))
 }
 
 // Post the item into the given month unless it already exists there.
-export function applyFixedExpense(records, item, month) {
+export function applyFixedExpense(records, item, month, deletedIds = new Set()) {
   const entry = postFixedExpense(item, month)
-  if (!entry) return { records, added: false }
-  if (records.some((record) => record.id === entry.id)) return { records, added: false }
+  if (!entry || postedMonths(records, item).has(month)) return { records, added: false }
+
+  // A deliberate re-post gets a new ID without reviving a deleted copy.
+  const baseId = entry.id
+  for (let revision = 1; deletedIds.has(entry.id); revision++) {
+    entry.id = baseId + '-' + revision
+  }
   return { records: [entry, ...records], added: true }
 }

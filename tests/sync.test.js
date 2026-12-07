@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeLedgers, sanitizeCloudLedger } from '../src/sync.js'
+import { mergeLedgers, mergeLedgerStates, parseLedgerState, sanitizeCloudLedger } from '../src/sync.js'
 
 const record = (id, description, cents) => ({ id, description, cents, date: '2026-12-07', kind: 'expense', category: 'Other', source: 'Manual' })
 
@@ -27,4 +27,20 @@ test('sanitizes cloud ledger records and drops malformed entries', () => {
   assert.deepEqual(sanitized, [valid])
   assert.deepEqual(sanitizeCloudLedger(null), [])
   assert.deepEqual(sanitizeCloudLedger('nope'), [])
+})
+
+test('a local deletion wins over the older cloud copy and survives a stale device syncing later', () => {
+  const expense = record('a', 'Fictional receipt', 2450)
+  const keep = record('b', 'Other transaction', 2100)
+  const old = { records: [expense, keep], deletedIds: [] }
+  const fresh = mergeLedgerStates({ records: [keep], deletedIds: ['a'] }, old)
+  assert.deepEqual(fresh, { records: [keep], deletedIds: ['a'] })
+  assert.deepEqual(mergeLedgerStates(old, fresh), fresh)
+})
+
+test('loads older ledgers and ignores records with saved deletion IDs', () => {
+  const expense = record('a', 'Fictional receipt', 2450)
+  assert.deepEqual(parseLedgerState(JSON.stringify([expense])), { records: [expense], deletedIds: [] })
+  assert.deepEqual(parseLedgerState(JSON.stringify({ records: [expense], deletedIds: ['a', 'a', null] })),
+    { records: [], deletedIds: ['a'] })
 })

@@ -17,6 +17,28 @@ export function mergeLedgers(localRecords, cloudRecords) {
   return { merged, changedLocally, cloudHasNew }
 }
 
+export function sanitizeDeletedIds(value) {
+  return Array.isArray(value) ? [...new Set(value.filter((id) => typeof id === 'string' && id.length > 0))] : []
+}
+
+// Old browser ledgers were stored as a bare array.
+export function parseLedgerState(saved) {
+  const value = saved === null ? [] : JSON.parse(saved)
+  const records = Array.isArray(value) ? value : value?.records
+  if (!Array.isArray(records)) throw new Error('Invalid stored ledger')
+  const deletedIds = sanitizeDeletedIds(value?.deletedIds)
+  const removed = new Set(deletedIds)
+  return { records: records.filter((record) => !removed.has(record.id)), deletedIds }
+}
+
+export function mergeLedgerStates(local, cloud) {
+  // Keep deletion IDs after syncing so an offline device cannot restore the row.
+  const deletedIds = [...new Set([...cloud.deletedIds, ...local.deletedIds])].sort()
+  const removed = new Set(deletedIds)
+  const { merged } = mergeLedgers(local.records, cloud.records)
+  return { records: merged.filter((item) => !removed.has(item.id)), deletedIds }
+}
+
 // Validation for records coming back from Firestore. Anything malformed is
 // dropped rather than trusted, since the local copy remains the fallback.
 // Records without a currency are treated as MYR (the original format).
