@@ -76,6 +76,12 @@
         <label class="period"><span>Period</span>
           <select id="period" aria-label="Reporting period"></select>
         </label>
+        <label class="period"><span>Base currency</span>
+          <select id="base-currency" aria-label="Base currency for totals">
+            <option value="MYR">RM</option>
+            <option value="SGD">S$</option>
+          </select>
+        </label>
       </div>
       <p id="notice" role="status" class="app-notice" hidden></p>
 
@@ -175,7 +181,16 @@
       <form id="record-form">
         <div class="fields">
           <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" aria-describedby="description-help" required><span id="description-help">Leave out names and financial account details.</span></label>
-          <label>Amount (MYR)<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+          <label>Amount<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+          <label>Currency<select name="currency" aria-label="Currency">
+            <option value="MYR">RM (MYR)</option>
+            <option value="SGD">S$ (SGD)</option>
+          </select></label>
+          <div id="record-rate-box" hidden>
+            <label for="record-rate">Exchange rate to RM</label>
+            <input id="record-rate" name="rate" inputmode="decimal" placeholder="3.30" aria-describedby="rate-help">
+            <p id="rate-help" hidden>1 Singapore dollar in ringgit at the time of this transaction.</p>
+          </div>
           <label>Transaction date<input name="date" type="date" required></label>
           <label>Type<select name="kind" required>
             <option value="" disabled>Choose a type</option>

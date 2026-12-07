@@ -6,10 +6,10 @@ import { redactLedgerDescription } from './privacy.js'
 import { firebaseEnabled } from './firebase-config.js'
 import { signIn, signUp, signOutAccount, syncNow, watchAccount } from './cloud.js'
 import { addCategory, allCategories, categoryInUse, normalizeCategoryName, readCustomCategories, removeCustomCategory } from './categories.js'
+import { currencies, readBaseCurrency, readRates, recordCentsIn, writeRates } from './currency.js'
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
-const currency = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
 const dates = new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeZone: 'UTC' })
 const monthNames = new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const today = malaysiaDate()
@@ -22,8 +22,20 @@ const previewRecords = [
   ['Petrol', 7500, 'expense', 'Transport', 'TNG', '03'],
   ['Lunch with friends', 3840, 'expense', 'Food & drink', 'TNG', '02'],
 ].map(([description, cents, kind, category, source, day], index) => ({
-  id: 'sample-' + index, description, cents, kind, category, source, date: currentMonth + '-' + day,
+  id: 'sample-' + index, description, cents, kind, category, source, date: currentMonth + '-' + day, currency: 'MYR',
 }))
+
+let baseCurrency = readBaseCurrency(localStorage)
+let rates = readRates(localStorage)
+const formatters = {}
+function amount(cents, code = baseCurrency) {
+  formatters[code] ??= new Intl.NumberFormat('en-MY', { style: 'currency', currency: code })
+  return formatters[code].format(cents / 100)
+}
+// Amount of a record shown in the table: its own currency, converted to the
+// base currency only for totals and the spending chart.
+const recordAmount = (item) => amount(item.cents, item.currency === 'SGD' ? 'SGD' : 'MYR')
+const baseCents = (item) => recordCentsIn(item, baseCurrency, rates)
 
 const recordDialog = el('record-dialog')
 const searchBox = el('search')
@@ -37,7 +49,6 @@ const addButton = el('new-record')
 const scanButton = el('pick-receipt')
 const sampleButton = el('scan-sample')
 const receiptInput = el('receipt-file')
-const amount = (cents) => currency.format(cents / 100)
 const transactionIcons = { income: 'banknote', expense: 'receipt', transfer: 'swap' }
 let ledger = []
 let edit = null
@@ -163,7 +174,7 @@ function buildSpending(records, total) {
   }
 
   const sums = new Map()
-  for (const item of records) sums.set(item.category, (sums.get(item.category) ?? 0) + item.cents)
+  for (const item of records) sums.set(item.category, (sums.get(item.category) ?? 0) + baseCents(item))
   const figure = document.createElement('div')
   figure.className = 'donut'
   const ns = 'http://www.w3.org/2000/svg'
@@ -236,7 +247,7 @@ function render() {
   const monthRecords = records.filter((item) => period === 'all' || item.date.startsWith(period))
   const income = monthRecords.filter((item) => item.kind === 'income')
   const expenses = monthRecords.filter((item) => item.kind === 'expense')
-  const add = (items) => items.reduce((total, item) => total + item.cents, 0)
+  const add = (items) => items.reduce((total, item) => total + baseCents(item), 0)
   const earned = add(income)
   const spent = add(expenses)
   el('balance').textContent = amount(earned - spent)
@@ -300,8 +311,8 @@ function render() {
 
     const total = row.insertCell()
     total.className = 'money ' + item.kind
-    total.textContent = item.kind === 'income' ? '+' + amount(item.cents)
-      : amount(item.kind === 'expense' ? -item.cents : item.cents)
+    total.textContent = item.kind === 'income' ? '+' + recordAmount(item)
+      : item.kind === 'expense' ? '-' + recordAmount(item) : recordAmount(item)
 
     const action = row.insertCell()
     action.className = 'tx-action'
@@ -342,6 +353,27 @@ function updateReceiptReview() {
   notice.hidden = pending.length === 0
 }
 
+function updateRateField() {
+  const rateBox = el('record-rate-box')
+  if (!rateBox) return
+  const isSgd = fields.currency.value === 'SGD'
+  rateBox.hidden = !isSgd
+  if (isSgd && fields.rate && !fields.rate.value) fields.rate.value = String(rates.SGD)
+}
+
+function updateBaseCurrency(next) {
+  if (!currencies.includes(next) || next === baseCurrency) return
+  baseCurrency = next
+  localStorage.setItem('ringgit-ledger.base.v1', next)
+  render()
+}
+
+recordForm.addEventListener('input', (event) => {
+  if (event.target === fields.currency) updateRateField()
+})
+
+fields.currency?.addEventListener('change', updateRateField)
+
 function updateCategorySuggestion() {
   const hint = el('category-suggestion')
   if (categoryEdited) {
@@ -379,7 +411,7 @@ function openRecord({ item, scan, file, sample = false } = {}) {
   el('record-title').textContent = item ? 'Edit transaction' : file ? 'Review receipt' : 'Add transaction'
   let guidance = file ? 'Check the description, amount, date and type before saving.' : 'Choose Transfer for wallet top-ups and payments between your own accounts.'
   if (scan?.pending) guidance = 'The receipt may be pending or unsuccessful. Confirm it was completed before saving.'
-  if (scan?.foreignCurrency) guidance = 'This receipt may use another currency. Enter only its confirmed MYR amount.'
+  if (scan?.foreignCurrency) guidance = 'This receipt may use another currency. Enter only its confirmed amount and choose the currency.'
   if (sample) guidance = 'Fictional receipt. Check the extracted fields here, then scan your own receipt to save a transaction.'
   el('record-hint').textContent = guidance
   fields.description.value = item?.description ?? scan?.description ?? ''
@@ -387,6 +419,8 @@ function openRecord({ item, scan, file, sample = false } = {}) {
   fields.date.value = item?.date ?? scan?.date ?? (file ? '' : today)
   fields.kind.value = item?.kind ?? scan?.kind ?? 'expense'
   fields.category.value = item?.category ?? 'Other'
+  fields.currency.value = item?.currency ?? scan?.currency ?? 'MYR'
+  updateRateField()
   updateCategorySuggestion()
   updateReceiptReview()
   recordFeedback('')
@@ -424,15 +458,25 @@ recordForm.addEventListener('submit', (event) => {
   event.preventDefault()
   if (staged?.sample) return
   const description = redactLedgerDescription(fields.description.value)
-  const cents = parseMoney(fields.amount.value)
+  const parsed = parseMoney(fields.amount.value)
   const date = parseDate(fields.date.value)
   const kind = fields.kind.value
-  if (!description || cents === null || cents <= 0 || !date || !kinds.includes(kind)) {
+  const currency = fields.currency.value === 'SGD' ? 'SGD' : 'MYR'
+  if (!description || !parsed || parsed.cents <= 0 || !date || !kinds.includes(kind)) {
     recordFeedback('Enter a description, a valid date, an amount greater than zero, and a transaction type.')
     return
   }
+  // A plain number is an amount in the selected currency. An explicit RM/S$
+  // prefix that disagrees with the selection is converted at the current rate.
+  let cents = Math.abs(parsed.cents)
+  if (parsed.currency !== currency && (fields.amount.value.trim().match(/rm|myr|sgd|s\$/i))) {
+    cents = recordCentsIn({ cents, currency: parsed.currency }, currency, rates)
+  }
+  const rateToBase = currency === 'MYR' ? undefined
+    : Number.isFinite(Number(fields.rate?.value)) && Number(fields.rate.value) > 0 ? Number(fields.rate.value) : undefined
   const entry = {
-    id: edit?.id ?? crypto.randomUUID(), description, cents, date, kind,
+    id: edit?.id ?? crypto.randomUUID(), description, cents, date, kind, currency,
+    ...(rateToBase !== undefined ? { rateToBase } : {}),
     source: edit?.source ?? staged?.source ?? 'Manual', category: fields.category.value,
   }
   let latest
@@ -620,7 +664,7 @@ async function reviewCSV(file) {
       const content = document.createElement('span')
       const detail = document.createElement('small')
       content.textContent = item.description
-      detail.textContent = [item.date, item.kind, amount(item.cents), exact ? 'Already present' : similar ? 'Possible duplicate' : '']
+      detail.textContent = [item.date, item.kind, amount(item.cents, item.currency === 'SGD' ? 'SGD' : 'MYR'), exact ? 'Already present' : similar ? 'Possible duplicate' : '']
         .filter(Boolean).join(' · ')
       content.append(detail)
       label.append(check, content)
@@ -794,6 +838,9 @@ el('csv-template').addEventListener('click', () => saveCsv(
 el('export-ledger').addEventListener('click', () => saveCsv(exportStatement(ledger), 'money-ledger.csv'))
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close())
 for (const control of [el('period'), searchBox, typeFilter, categoryFilter]) control.addEventListener('input', render)
+const baseCurrencySelect = el('base-currency')
+baseCurrencySelect.value = baseCurrency
+baseCurrencySelect.addEventListener('change', () => updateBaseCurrency(baseCurrencySelect.value))
 for (const button of document.querySelectorAll('.view-type')) {
   button.addEventListener('click', () => selectTransactionView(button.dataset.type))
 }

@@ -5,11 +5,12 @@ import { redactLedgerDescription } from '../src/privacy.js'
 globalThis.Papa = Papa
 const { combineReceiptReads, exportStatement, parseDate, parseMoney, readReceipt, readStatement, savedMerchantCategory, similarTransaction } = await import('../src/model.js')
 
-test('validates MYR amounts and Malaysian date formats without rounding', () => {
-  assert.equal(parseMoney('RM 1,200.05'), 120005)
-  assert.equal(parseMoney('MYR -24.50'), -2450)
-  assert.equal(parseMoney('SGD 24.50'), null)
-  assert.equal(parseMoney('24.507'), null)
+test('validates MYR and SGD amounts and Malaysian date formats without rounding', () => {
+  assert.deepEqual(parseMoney('RM 1,200.05'), { cents: 120005, currency: 'MYR' })
+  assert.deepEqual(parseMoney('MYR -24.50'), { cents: -2450, currency: 'MYR' })
+  assert.deepEqual(parseMoney('SGD 24.50'), { cents: 2450, currency: 'SGD' })
+  assert.deepEqual(parseMoney('S$12.00'), { cents: 1200, currency: 'SGD' })
+  assert.deepEqual(parseMoney('24.507'), null)
   assert.equal(parseDate('07 Disember 2026'), '2026-12-07')
   assert.equal(parseDate('07/12/2026'), '2026-12-07')
   assert.equal(parseDate('31/02/2026'), '')
@@ -17,10 +18,11 @@ test('validates MYR amounts and Malaysian date formats without rounding', () => 
 
 test('reads a receipt total without confusing it with balance or fees', () => {
   const result = readReceipt('TNG eWallet\nPayment successful\nTotal paid: RM 24.50\nBalance: RM 149.50\nMerchant: Kopi Contoh\nDate: 07 Dec 2026')
-  assert.deepEqual(result, { amount: '24.50', date: '2026-12-07', description: 'Kopi Contoh', kind: 'expense', category: 'Food & drink', source: 'TNG', pending: false, foreignCurrency: false, conflicts: [] })
+  assert.deepEqual(result, { amount: '24.50', currency: 'MYR', date: '2026-12-07', description: 'Kopi Contoh', kind: 'expense', category: 'Food & drink', source: 'TNG', pending: false, foreignCurrency: false, conflicts: [] })
   assert.equal(readReceipt('TNG Reload\nAmount: RM 50.00').kind, 'transfer')
   assert.equal(readReceipt('DuitNow\nPayment received\nReceived from: Example Employer').kind, 'income')
-  assert.equal(readReceipt('Payment successful\nAmount: SGD 24.50').amount, '')
+  assert.equal(readReceipt('Payment successful\nAmount: SGD 24.50').amount, '24.50')
+  assert.equal(readReceipt('Payment successful\nAmount: SGD 24.50').currency, 'SGD')
   assert.equal(readReceipt('Status: Pending').pending, true)
   assert.equal(readReceipt('RM 15.00\nRM 20.00').amount, '')
 })
@@ -60,12 +62,12 @@ test('reads a DuitNow QR bank screenshot with a compact restaurant name and sign
     'Payment', 'SAVING ACCOUNT', '**** **** 1234',
   ].join('\n')
   assert.deepEqual(readReceipt(receipt), {
-    amount: '18.20', date: '2026-12-02', kind: 'expense', description: 'RESTORAN CONTOHMUAR',
+    amount: '18.20', currency: 'MYR', date: '2026-12-02', kind: 'expense', description: 'RESTORAN CONTOHMUAR',
     category: 'Food & drink', source: 'Bank', pending: false, foreignCurrency: false, conflicts: [],
   })
-  assert.equal(parseMoney('-RM 18.20'), -1820)
-  assert.equal(parseMoney('RM − 18.20'), -1820)
-  assert.equal(parseMoney('+MYR 18.20'), 1820)
+  assert.equal(parseMoney('-RM 18.20').cents, -1820)
+  assert.equal(parseMoney('RM − 18.20').cents, -1820)
+  assert.equal(parseMoney('+MYR 18.20').cents, 1820)
   assert.equal(parseMoney('-RM -18.20'), null)
 })
 
@@ -110,9 +112,37 @@ test('conflicting amounts and dates need confirmation, even if another layout re
   assert.equal(draft.date, '')
   assert.deepEqual(draft.conflicts, ['amount', 'date'])
 
-  const foreign = combineReceiptReads(readReceipt('Total: RM 18.60'), readReceipt('Total: SGD 18.60'))
-  assert.equal(foreign.amount, '')
-  assert.equal(foreign.foreignCurrency, true)
+  // SGD is now supported: RM vs SGD is an amount conflict, not a foreign-currency flag.
+  const mixed = combineReceiptReads(readReceipt('Total: RM 18.60'), readReceipt('Total: SGD 18.60'))
+  assert.equal(mixed.amount, '')
+  assert.equal(mixed.foreignCurrency, false)
+  assert.ok(mixed.conflicts.includes('amount'))
+})
+
+test('reads a Singapore receipt with an S$ total and keeps the SGD currency through the draft', () => {
+  const scan = readReceipt('Payment successful\nTotal paid: S$ 12.80\nMerchant: Kopi Contoh SG\nDate: 07 Dec 2026')
+  assert.equal(scan.amount, '12.80')
+  assert.equal(scan.currency, 'SGD')
+  assert.equal(scan.foreignCurrency, false)
+  const draft = combineReceiptReads(scan, readReceipt('Total: S$12.80'))
+  assert.equal(draft.amount, '12.80')
+  assert.equal(draft.currency, 'SGD')
+})
+
+test('round-trips SGD records with currency and rate through CSV export and import', () => {
+  const records = [{
+    id: '01234567-89ab-cdef-0123-456789abcdef', date: '2026-12-07', description: 'Kopi Contoh SG',
+    cents: 1280, kind: 'expense', currency: 'SGD', rateToBase: 3.32, category: 'Food & drink', source: 'Manual',
+  }]
+  const csv = exportStatement(records)
+  assert.match(csv, /SGD/)
+  assert.match(csv, /3\.32/)
+  const restored = readStatement(csv).records[0]
+  assert.equal(restored.currency, 'SGD')
+  assert.equal(restored.rateToBase, 3.32)
+  assert.equal(restored.cents, 1280)
+  // Legacy MYR rows without a currency column still import as MYR.
+  assert.equal(readStatement('Date,Description,Amount,Type\n2026-12-07,Kopi,24.50,expense').records[0].currency, 'MYR')
 })
 
 test('reuses a consistent saved category for the same merchant and transaction type', () => {

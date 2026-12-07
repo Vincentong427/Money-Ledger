@@ -4,6 +4,7 @@ import { redactLedgerDescription } from './privacy.js'
 export const receiptFields = ['description', 'amount', 'date', 'kind']
 export const kinds = ['expense', 'income', 'transfer']
 export const categories = ['Food & drink', 'Transport', 'Shopping', 'Bills', 'Groceries', 'Health', 'Salary', 'Other']
+export const currencies = ['MYR', 'SGD']
 
 const maxCents = 99_999_999_999
 const months = [
@@ -17,15 +18,23 @@ function plainMinus(text) {
 }
 
 const amountDigits = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)`
-const moneyValue = new RegExp(String.raw`^([+-]?)\s*(?:(?:MYR|RM)\s*([+-]?)\s*)?(${amountDigits})(?:\.(\d{1,2}))?$`, 'i')
+// Optional currency prefix: MYR/RM or S$/SGD (case-insensitive).
+const moneyValue = new RegExp(String.raw`^([+-]?)\s*(?:(MYR|RM|S\$|SGD)\s*([+-]?)\s*)?(${amountDigits})(?:\.(\d{1,2}))?$`, 'i')
 
 export function parseMoney(value) {
   const text = plainMinus(String(value ?? '').trim())
   const amount = moneyValue.exec(text)
-  if (!amount || (amount[1] && amount[2])) return null
-  const [, before, after, whole, decimals = ''] = amount
+  if (!amount || (amount[1] && amount[3])) return null
+  const [, before, symbol, after, whole, decimals = ''] = amount
   const cents = Number(whole.replaceAll(',', '')) * 100 + Number(decimals.padEnd(2, '0'))
-  return cents <= maxCents ? ((before || after) === '-' ? -cents : cents) : null
+  const currency = symbol && /^s/i.test(symbol) ? 'SGD' : 'MYR'
+  return cents <= maxCents ? { cents: (before || after) === '-' ? -cents : cents, currency } : null
+}
+
+// Legacy helper for code that only wants the number.
+export function parseMoneyCents(value) {
+  const parsed = parseMoney(value)
+  return parsed ? parsed.cents : null
 }
 
 export function parseDate(value) {
@@ -94,7 +103,7 @@ function labelledValue(lines, pattern) {
   return ''
 }
 
-const currencyAmount = new RegExp(String.raw`(?<![\w.])(?:[+-]\s*)?(?:MYR|RM)\s*[+-]?\s*${amountDigits}\.\d{2}(?![\d.])`, 'gi')
+const currencyAmount = new RegExp(String.raw`(?<![\w.])(?:[+-]\s*)?(?:S\$|SGD|MYR|RM)\s*[+-]?\s*${amountDigits}\.\d{2}(?![\d.])`, 'gi')
 const bareAmount = new RegExp(String.raw`(?<![\w.])[+-]?\s*${amountDigits}\.\d{2}(?![\d.])`, 'g')
 const dateToken = /\b(?:\d{4}-\d\d?-\d\d?|\d\d?[/.-]\d\d?[/.-]\d{4}|\d\d?[\s-]+[a-z]{3,9}[\s,-]+\d{4})\b/i
 const dateLabel = /^(?:transaction date(?:\s*(?:&|and)\s*time)?|payment date|date(?:\s*(?:&|and)\s*time)?|tarikh(?: transaksi)?)\b\s*[:=-]?\s*(.*)$/i
@@ -140,13 +149,17 @@ function readAmount(lines) {
   for (const line of candidates) {
     const money = line.match(currencyAmount) ?? (label ? line.match(bareAmount) : null) ?? []
     for (const value of money) {
-      const cents = parseMoney(value)
-      if (cents) values.set(cents, values.get(cents) || value.includes('+'))
+      const parsed = parseMoney(value)
+      if (parsed && parsed.cents) values.set(parsed.cents, values.get(parsed.cents) || value.includes('+'))
     }
   }
   const amount = values.size === 1 ? [...values.entries()][0] : null
-  const foreign = /\b(?:USD|SGD|IDR|EUR|GBP|THB|JPY|CNY)\s*[+-]?\s*\d/i.test(label || lines.join('\n'))
-  return { cents: foreign ? null : amount?.[0] ?? null, credit: !foreign && amount?.[1] === true, foreign, ambiguous: values.size > 1 }
+  const text = label || lines.join('\n')
+  // Supported currencies read directly; other foreign currencies are flagged
+  // for manual entry rather than silently mis-tagged as ringgit.
+  const sgd = /(?:^|[^a-z])S\$|(?:^|\s)SGD\s*[+-]?\s*\d/i.test(text)
+  const foreign = !sgd && /\b(?:USD|IDR|EUR|GBP|THB|JPY|CNY|AED|AUD)\s*[+-]?\s*\d/i.test(text)
+  return { cents: foreign ? null : amount?.[0] ?? null, currency: sgd ? 'SGD' : 'MYR', credit: !foreign && amount?.[1] === true, foreign, ambiguous: values.size > 1 }
 }
 
 export function readReceipt(receipt) {
@@ -154,7 +167,7 @@ export function readReceipt(receipt) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   const source = /touch\s*['’]?\s*n\s*['’]?\s*go\b|\btng\b/i.test(text) ? 'TNG'
     : /\b(?:bank|duit\s*now|maybank|cimb|rhb|hong leong|public bank|bsn)\b/i.test(text) || qrHeading.test(text) ? 'Bank' : 'Receipt'
-  const { cents, credit, foreign, ambiguous } = readAmount(lines)
+  const { cents, currency, credit, foreign, ambiguous } = readAmount(lines)
   const dated = labelledValue(lines, dateLabel)
   const dates = new Set((dated ? [dated] : lines).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean))
   const description = readMerchant(lines)
@@ -164,6 +177,7 @@ export function readReceipt(receipt) {
     : /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada|other expenses|expenses|perbelanjaan)\b/i.test(text) ? 'expense' : ''
   return {
     amount: cents === null ? '' : (Math.abs(cents) / 100).toFixed(2),
+    currency,
     date: dates.size === 1 ? [...dates][0] : '',
     description,
     kind,
@@ -181,6 +195,8 @@ export function combineReceiptReads(first, second) {
   if (first.source !== second.source) {
     draft.source = first.source === 'Receipt' ? second.source : second.source === 'Receipt' ? first.source : 'Receipt'
   }
+  // Conflicting currencies (SGD vs MYR) are treated as an amount conflict for review.
+  if (first.currency && second.currency && first.currency !== second.currency) conflicts.add('amount')
 
   for (const field of receiptFields) {
     const initial = first[field]
@@ -189,6 +205,7 @@ export function combineReceiptReads(first, second) {
     if (initial && alternative && !agrees) conflicts.add(field)
     draft[field] = conflicts.has(field) ? '' : initial || alternative
   }
+  if (conflicts.has('amount')) draft.currency = ''
 
   if (draft.foreignCurrency) draft.amount = ''
   draft.category = guessCategory(draft.description, draft.kind || 'expense')
@@ -219,9 +236,9 @@ export function readStatement(csv) {
   parsed.data.forEach((item, index) => {
     const date = parseDate(item.date ?? item.transactiondate ?? item.tarikh)
     const description = redactLedgerDescription(item.description ?? item.merchant ?? item.details ?? item.keterangan ?? '')
-    const debit = parseMoney(item.debit ?? item.expense)
-    const credit = parseMoney(item.credit ?? item.income)
-    const signed = parseMoney(item.amount ?? item.amaun)
+    const debit = parseMoneyCents(item.debit ?? item.expense)
+    const credit = parseMoneyCents(item.credit ?? item.income)
+    const signed = parseMoneyCents(item.amount ?? item.amaun)
     const cents = Math.abs(debit || credit || signed || 0)
     const declaredKind = (item.type ?? item.direction ?? '').trim().toLowerCase()
     const kind = kinds.includes(declaredKind) ? declaredKind
@@ -229,14 +246,18 @@ export function readStatement(csv) {
 
     if (problemRows.has(index) || !date || !description || description.length > 100 || !cents ||
       (debit && credit) || (declaredKind && !kinds.includes(declaredKind)) ||
-      (item.currency && !/^(?:myr|rm)$/i.test(item.currency.trim()))) {
+      (item.currency && !/^(?:myr|rm|sgd)$/i.test(String(item.currency).trim()))) {
       skipped += 1
       return
     }
+    const currency = /^(?:sgd)$/i.test(String(item.currency ?? '').trim()) ? 'SGD' : 'MYR'
     const id = recordId(item.id)
+    const rate = Number(item.ratetobase ?? item.rate)
+    const rateToBase = currency === 'MYR' ? undefined : Number.isFinite(rate) && rate > 0 ? rate : undefined
     records.push({
       id: id || globalThis.crypto.randomUUID(),
-      date, description, cents, kind,
+      date, description, cents, kind, currency,
+      ...(rateToBase !== undefined ? { rateToBase } : {}),
       category: categories.includes(item.category) ? item.category : guessCategory(description, kind),
       source: ['TNG', 'Bank', 'Receipt', 'Manual', 'CSV'].includes(item.source) ? item.source : 'CSV',
     })
@@ -246,16 +267,19 @@ export function readStatement(csv) {
 
 export function exportStatement(records) {
   return Papa.unparse({
-    fields: ['Date', 'Description', 'Amount', 'Type', 'Category', 'Source', 'ID'],
+    fields: ['Date', 'Description', 'Amount', 'Type', 'Category', 'Source', 'Currency', 'Rate', 'ID'],
     data: records.map((item) => [
       item.date, item.description, (item.cents / 100).toFixed(2),
-      item.kind, item.category, item.source, item.id,
+      item.kind, item.category, item.source, item.currency ?? 'MYR',
+      item.rateToBase ?? '', item.id,
     ]),
   }, { escapeFormulae: true })
 }
 
 export function similarTransaction(a, b) {
   const name = (x) => x.trim().toLowerCase().replace(/\s+/g, ' ')
-  return a.date === b.date && a.cents === b.cents && a.kind === b.kind && name(a.description) === name(b.description)
+  const currency = (x) => x.currency === 'SGD' ? 'SGD' : 'MYR'
+  return a.date === b.date && a.cents === b.cents && a.kind === b.kind &&
+    currency(a) === currency(b) && name(a.description) === name(b.description)
 }
 

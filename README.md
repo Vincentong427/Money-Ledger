@@ -33,7 +33,11 @@ Open http://127.0.0.1:4317. The same static build is deployed by GitHub Pages.
 
 ## CSV format
 
-Use `Date,Description,Amount,Type,Category`, or separate `Debit` and `Credit` columns. A signed Amount uses a minus sign for an expense and a positive number for income. Set `Type` explicitly for unsigned expenses and own-account transfers. Use MYR amounts. Download the template in the import dialog to see an example. Money Ledger supports imports and exports, with manual review of duplicates.
+Use `Date,Description,Amount,Type,Category`, or separate `Debit` and `Credit` columns. A signed Amount uses a minus sign for an expense and a positive number for income. Set `Type` explicitly for unsigned expenses and own-account transfers. Amounts are in MYR by default; an optional `Currency` column accepts `SGD`, with an optional `Rate` column recording the ringgit rate captured at transaction time. Download the template in the import dialog to see an example. Money Ledger supports imports and exports, with manual review of duplicates.
+
+## Multi-currency
+
+Transactions can be recorded in MYR or SGD, chosen per transaction in the entry form. The exchange rate to ringgit is entered (or accepted from the default) when saving an SGD transaction and kept on that record, so historical totals stay stable. Overview totals, the spending chart and net cash flow are shown in a base currency — RM by default, switchable to S$ in the period controls. Each transaction's own currency is always shown in the table. Receipt scanning reads `S$`/`SGD` amounts directly; other foreign currencies are still flagged for manual review.
 
 ## Competition evidence
 

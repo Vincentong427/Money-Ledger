@@ -19,11 +19,14 @@ export function mergeLedgers(localRecords, cloudRecords) {
 
 // Validation for records coming back from Firestore. Anything malformed is
 // dropped rather than trusted, since the local copy remains the fallback.
+// Records without a currency are treated as MYR (the original format).
 export function sanitizeCloudLedger(value) {
   if (!Array.isArray(value)) return []
   return value.filter((item) => item && typeof item === 'object' && typeof item.id === 'string' &&
     typeof item.date === 'string' && typeof item.description === 'string' &&
     Number.isSafeInteger(item.cents) && item.cents > 0 &&
     typeof item.kind === 'string' && item.kind !== '' &&
-    typeof item.category === 'string' && typeof item.source === 'string')
+    typeof item.category === 'string' && typeof item.source === 'string' &&
+    (item.currency === undefined || item.currency === 'MYR' || item.currency === 'SGD') &&
+    (item.rateToBase === undefined || (Number.isFinite(item.rateToBase) && item.rateToBase > 0)))
 }
