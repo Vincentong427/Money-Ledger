@@ -29,6 +29,12 @@
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m14.5 6.5 3 3M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z"/></symbol>
     <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M5 8h14m-4-4 4 4-4 4m4 4H5m4-4-4 4 4 4"/></symbol>
     <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="icon-dining" viewBox="0 0 24 24"><path d="M5 3v6q0 3 3 3t3-3V3M8 3v18M19 3q-5 3-5 10h5m0-10v18"/></symbol>
+    <symbol id="icon-train" viewBox="0 0 24 24"><path d="M6 15h12V6q0-3-6-3T6 6zM6 10h12M9 18l-3 3m9-3 3 3M9 13h.01m6 0h.01"/></symbol>
+    <symbol id="icon-bag" viewBox="0 0 24 24"><path d="M4 8h16l-1 13H5zM9 9V6a3 3 0 0 1 6 0v3"/></symbol>
+    <symbol id="icon-basket" viewBox="0 0 24 24"><path d="M3 10h18l-3 10H6zM7 10l4-6m6 6-4-6M10 13v4m4-4v4"/></symbol>
+    <symbol id="icon-health" viewBox="0 0 24 24"><path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5z"/></symbol>
+    <symbol id="icon-other" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3h8M9 11h6"/></symbol>
   </svg>
   <a href="#overview" class="skip-link">Skip to content</a>
   <div class="layout">
@@ -89,6 +95,12 @@
       </section>
 
       <div class="tools-grid">
+        <section class="panel spending-panel" aria-labelledby="spending-heading">
+          <h2 id="spending-heading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-chart"></use></svg> Spending by category</h2>
+          <p id="spending-instruction" class="section-note" hidden>Select a category to see its transactions.</p>
+          <div id="spending"></div>
+        </section>
+
         <section id="receipt" class="panel receipt-panel" aria-labelledby="receipt-heading" tabindex="-1">
           <div class="section-heading">
             <h2 id="receipt-heading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-scan"></use></svg> Scan a receipt</h2>
@@ -107,12 +119,6 @@
           <progress id="scan-progress" max="100" aria-hidden="true" hidden></progress>
           <p id="scan-status" role="status">Your screenshot is read on this device.</p>
         </section>
-
-        <section class="panel spending-panel" aria-labelledby="spending-heading">
-          <h2 id="spending-heading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-chart"></use></svg> Spending by category</h2>
-          <p id="spending-instruction" class="section-note" hidden>Select a category to see its transactions.</p>
-          <div id="spending"></div>
-        </section>
       </div>
 
       <section id="transactions" class="panel transactions" aria-labelledby="transactions-heading">
@@ -130,7 +136,7 @@
           <label><span class="sr-only">Transaction type</span><select id="filter">
             <option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option>
           </select></label>
-          <label><span class="sr-only">Filter by category</span><select id="category-filter"></select></label>
+          <label><span class="sr-only">Filter by category</span><span class="category-select"><span class="select-icon" aria-hidden="true"></span><select id="category-filter"></select></span></label>
           <button id="clear-filters" class="text-button" type="button" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg> Clear filters</button>
         </div>
         <div class="table-scroll" id="ledger-scroll">
@@ -168,7 +174,7 @@
           </select></label>
           <div>
             <label for="record-category">Category</label>
-            <select id="record-category" name="category" aria-describedby="category-suggestion" required></select>
+            <span class="category-select"><span class="select-icon" aria-hidden="true"></span><select id="record-category" name="category" aria-describedby="category-suggestion" required></select></span>
             <p id="category-suggestion" hidden></p>
           </div>
         </div>

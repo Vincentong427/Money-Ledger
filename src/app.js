@@ -121,6 +121,31 @@ function updateNavigation() {
   }
 }
 
+const categoryStyles = {
+  'Food & drink': ['dining', '#db753f'],
+  Transport: ['train', '#4985b9'],
+  Shopping: ['bag', '#9b6bad'],
+  Bills: ['receipt', '#6376b9'],
+  Groceries: ['basket', '#379977'],
+  Health: ['health', '#bc5773'],
+  Salary: ['banknote', '#267c71'],
+  Other: ['other', '#7e8172']
+}
+
+function categoryBadge(category) {
+  const [icon, color] = categoryStyles[category] ?? categoryStyles.Other
+  const badge = document.createElement('span')
+  badge.className = 'category-badge'
+  badge.style.setProperty('--category-color', color)
+  badge.append(svgIcon(icon))
+  return badge
+}
+
+function updateSelectIcon(select) {
+  const icon = select.value === 'all' ? svgIcon('list') : categoryBadge(select.value)
+  select.previousElementSibling.replaceChildren(icon)
+}
+
 function buildSpending(records, total) {
   const holder = el('spending')
   el('spending-instruction').hidden = !total
@@ -135,27 +160,65 @@ function buildSpending(records, total) {
 
   const sums = new Map()
   for (const item of records) sums.set(item.category, (sums.get(item.category) ?? 0) + item.cents)
+  const figure = document.createElement('div')
+  figure.className = 'donut'
+  const ns = 'http://www.w3.org/2000/svg'
+  const chart = document.createElementNS(ns, 'svg')
+  chart.setAttribute('viewBox', '0 0 120 120')
+  chart.setAttribute('aria-hidden', 'true')
+  const center = document.createElement('div')
+  center.className = 'donut-center'
+  const caption = document.createElement('span')
+  const figureValue = document.createElement('strong')
+  const show = (label, value) => {
+    caption.textContent = label
+    figureValue.textContent = amount(value)
+  }
+  show('Total spent', total)
+  center.append(caption, figureValue)
+  figure.append(chart, center)
+  const legend = document.createElement('div')
+  legend.className = 'chart-legend'
+  holder.append(figure, legend)
+  let offset = 0
   for (const [category, cents] of [...sums].sort((a, b) => b[1] - a[1])) {
+    const percent = cents / total * 100
+    const share = new Intl.NumberFormat('en-MY', {maximumFractionDigits: 1}).format(percent) + '%'
+    const segment = document.createElementNS(ns, 'circle')
+    for (const [key, value] of Object.entries({
+      cx: 60, cy: 60, r: 48, pathLength: 100, fill: 'none',
+      stroke: (categoryStyles[category] ?? categoryStyles.Other)[1],
+      'stroke-width': 19, 'stroke-dasharray': percent + ' ' + (100 - percent),
+      'stroke-dashoffset': -offset, transform: 'rotate(-90 60 60)'
+    })) segment.setAttribute(key, value)
+    chart.append(segment)
+    offset += percent
     const row = document.createElement('button')
     row.type = 'button'
     row.className = 'spend-row'
-    row.setAttribute('aria-label', category + ' spending, ' + amount(cents))
     row.setAttribute('aria-pressed', String(typeFilter.value === 'expense' && categoryFilter.value === category && !searchBox.value.trim()))
-    row.addEventListener('click', () => selectTransactionView('expense', category))
-    const heading = document.createElement('span')
-    heading.className = 'spend-top'
     const name = document.createElement('span')
-    const value = document.createElement('strong')
     name.textContent = category
+    const values = document.createElement('span')
+    const value = document.createElement('strong')
     value.textContent = amount(cents)
-    const meter = document.createElement('meter')
-    meter.min = 0
-    meter.max = total
-    meter.value = cents
-    meter.setAttribute('aria-hidden', 'true')
-    heading.append(name, value)
-    row.append(heading, meter)
-    holder.append(row)
+    const percentage = document.createElement('small')
+    percentage.textContent = share
+    values.append(value, percentage)
+    row.append(categoryBadge(category), name, values)
+    legend.append(row)
+    const highlight = (active) => {
+      segment.classList.toggle('highlight', active)
+      row.classList.toggle('highlight', active)
+      show(active ? category : 'Total spent', active ? cents : total)
+    }
+    for (const control of [row, segment]) {
+      control.addEventListener('pointerenter', () => highlight(true))
+      control.addEventListener('pointerleave', () => highlight(false))
+      control.addEventListener('click', () => selectTransactionView('expense', category))
+    }
+    row.addEventListener('focus', () => highlight(true))
+    row.addEventListener('blur', () => highlight(false))
   }
 }
 
@@ -180,6 +243,7 @@ function render() {
   buildSpending(expenses, spent)
 
   const type = typeFilter.value
+  updateSelectIcon(categoryFilter)
   const categoryFilterValue = categoryFilter.value
   const query = searchBox.value.trim().toLowerCase()
   const filtered = type !== 'all' || categoryFilterValue !== 'all' || Boolean(query)
@@ -222,7 +286,13 @@ function render() {
     date.textContent = dates.format(new Date(item.date))
     const category = row.insertCell()
     category.className = 'table-category'
-    category.textContent = item.category
+    const tag = document.createElement('span')
+    tag.className = 'category-tag'
+    tag.append(categoryBadge(item.category), item.category)
+    category.append(tag)
+    const compactTag = tag.cloneNode(true)
+    compactTag.classList.add('compact-category')
+    details.append(compactTag)
 
     const total = row.insertCell()
     total.className = 'money ' + item.kind
@@ -271,6 +341,7 @@ function updateReceiptReview() {
 function updateCategorySuggestion() {
   const hint = el('category-suggestion')
   if (categoryEdited) {
+    updateSelectIcon(fields.category)
     hint.hidden = true
     return
   }
@@ -279,6 +350,7 @@ function updateCategorySuggestion() {
   const saved = savedMerchantCategory(ledger, merchant, kind)
   const category = saved || guessCategory(merchant, kind || 'expense')
   fields.category.value = category
+  updateSelectIcon(fields.category)
   hint.textContent = saved ? 'Based on your saved transactions for this merchant.' : 'Suggested from the merchant name.'
   hint.hidden = !saved && category === 'Other'
 }

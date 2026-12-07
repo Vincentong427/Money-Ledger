@@ -24,6 +24,8 @@ const server = createServer(async (request, response) => {
     response.writeHead(404).end('Run npm run build before previewing.')
   }
 })
-server.listen(Number(process.env.PORT ?? 4317), '127.0.0.1', () => {
+const portFlag = process.argv.indexOf('--port')
+const port = portFlag >= 0 ? process.argv[portFlag + 1] : process.env.PORT
+server.listen(Number(port ?? 4317), '127.0.0.1', () => {
   console.log('Money Ledger at http://127.0.0.1:' + server.address().port)
 })
