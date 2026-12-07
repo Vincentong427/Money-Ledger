@@ -41,7 +41,8 @@ test('retains transfer type and IDs across a CSV backup round trip', () => {
 })
 
 test('removes labeled and grouped account identifiers but keeps ordinary merchant text and dates', () => {
-  assert.equal(redactLedgerDescription('7-Eleven, 07/12/2026'), '7-Eleven, 07/12/2026')
+  assert.equal(redactLedgerDescription('7-Eleven, 07/12/2026, amount RM 45.20'), '7-Eleven, 07/12/2026, amount RM 45.20')
+  assert.equal(redactLedgerDescription(null), '')
   assert.equal(redactLedgerDescription('Coffee Payment reference: AB123XZ'), 'Coffee [redacted]')
   assert.equal(redactLedgerDescription('Bil No. Akaun: 1234 5678'), 'Bil [redacted]')
   assert.equal(redactLedgerDescription('Contoh 4200-1111-2222-3333'), 'Contoh [redacted]')
