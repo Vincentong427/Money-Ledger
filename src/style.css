@@ -207,6 +207,13 @@ dialog p { color: var(--muted); font-size: 14px; }
 #category-list .import-row { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
 #category-list .import-row:last-child { border-bottom: 0; }
 #category-list .import-row .danger { margin-right: 0; min-height: 34px; padding: 4px 12px; }
+#fixed-list { max-height: 300px; overflow: auto; }
+#fixed-list .empty { padding: 8px 1px; }
+#fixed-list .import-row { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
+#fixed-list .import-row:last-child { border-bottom: 0; }
+#fixed-list .import-row small { margin-top: 2px; }
+.fixed-actions { display: flex; gap: 8px; }
+.fixed-actions .primary, .fixed-actions .danger { margin: 0; min-height: 34px; padding: 4px 12px; }
 @media (max-width: 900px) { .layout { grid-template-columns: 174px minmax(0, 1fr); } .rail { padding-inline: 15px; } .brand { font-size: 15px; } }
 @media (min-width: 691px) and (max-width: 920px) {
   .metric { font-size: 1.55rem; }

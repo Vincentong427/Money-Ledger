@@ -47,6 +47,7 @@
         <a href="#transactions"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Transactions</a>
         <button id="nav-import" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Import CSV</button>
         <button id="nav-categories" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Categories</button>
+        <button id="nav-fixed" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-receipt"></use></svg> Fixed expenses</button>
       </nav>
       <button id="nav-account" type="button" class="account-entry" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-user"></use></svg> Sign in to sync</button>
       <div class="account" id="account-box" hidden>
@@ -264,6 +265,31 @@
       </div>
     </form>
     <fieldset class="import-list"><legend>Your categories</legend><div id="category-list"></div></fieldset>
+  </dialog>
+
+  <dialog id="fixed-dialog" aria-labelledby="fixed-title">
+    <div class="dialog-heading"><h2 id="fixed-title">Fixed expenses</h2><button type="button" class="close" data-close aria-label="Close fixed expenses"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
+    <p>Add monthly commitments like rent, insurance or subscriptions. Post them into this month's ledger when they are paid.</p>
+    <form id="fixed-form">
+      <div class="fields">
+        <label class="wide">Name<input name="name" maxlength="40" placeholder="For example House rental" required></label>
+        <label>Amount<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+        <label>Currency<select name="currency" aria-label="Currency">
+          <option value="MYR">RM (MYR)</option>
+          <option value="SGD">S$ (SGD)</option>
+        </select></label>
+        <div>
+          <label for="fixed-category">Category</label>
+          <span class="category-select"><span class="select-icon" aria-hidden="true"></span><select id="fixed-category" name="category"></select></span>
+        </div>
+      </div>
+      <p class="form-message" id="fixed-feedback" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>Close</button>
+        <button type="submit" class="primary" id="fixed-add">Add fixed expense</button>
+      </div>
+    </form>
+    <fieldset class="import-list"><legend>Your fixed expenses</legend><div id="fixed-list"></div></fieldset>
   </dialog>
 </body>
 </html>

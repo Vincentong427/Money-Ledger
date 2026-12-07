@@ -7,6 +7,7 @@ import { firebaseEnabled } from './firebase-config.js'
 import { signIn, signUp, signOutAccount, syncNow, watchAccount } from './cloud.js'
 import { addCategory, allCategories, categoryInUse, normalizeCategoryName, readCustomCategories, removeCustomCategory } from './categories.js'
 import { currencies, readBaseCurrency, readRates, recordCentsIn, writeRates } from './currency.js'
+import { addFixedExpense, applyFixedExpense, monthlyFixedCents, postedMonths, readFixedExpenses, removeFixedExpense } from './recurring.js'
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
@@ -784,6 +785,107 @@ categoryForm.addEventListener('submit', (event) => {
   categoryFeedback('')
   refreshCategorySelects()
   buildCategoryList()
+})
+
+// ---- Fixed monthly expenses ---------------------------------------------
+const fixedDialog = el('fixed-dialog')
+const fixedForm = el('fixed-form')
+const fixedCategorySelect = el('fixed-category')
+
+function fixedFeedback(message) {
+  const feedback = el('fixed-feedback')
+  feedback.textContent = message
+  feedback.hidden = message.length === 0
+}
+
+function refreshFixedCategoryOptions() {
+  const list = currentCategories()
+  const keep = fixedCategorySelect.value
+  fixedCategorySelect.replaceChildren(...list.map((category) => new Option(category, category)))
+  fixedCategorySelect.value = list.includes(keep) ? keep : 'Bills'
+}
+
+function buildFixedList() {
+  const items = readFixedExpenses(localStorage)
+  const holder = el('fixed-list')
+  holder.replaceChildren()
+  if (items.length === 0) {
+    const empty = document.createElement('p')
+    empty.className = 'empty'
+    empty.textContent = 'No fixed expenses yet. Add rent, insurance or subscriptions above.'
+    holder.append(empty)
+    return
+  }
+  for (const item of items) {
+    const months = postedMonths(ledger, item)
+    const row = document.createElement('div')
+    row.className = 'import-row'
+    const label = document.createElement('span')
+    const name = document.createElement('strong')
+    name.textContent = item.name
+    const detail = document.createElement('small')
+    detail.textContent = amount(item.cents, item.currency) + ' monthly · ' + item.category +
+      (months.has(currentMonth) ? ' · posted this month' : '')
+    label.append(name, detail)
+    const actions = document.createElement('span')
+    actions.className = 'fixed-actions'
+    const post = document.createElement('button')
+    post.type = 'button'
+    post.className = 'primary'
+    post.textContent = months.has(currentMonth) ? 'Posted' : 'Post this month'
+    post.disabled = months.has(currentMonth)
+    post.addEventListener('click', () => {
+      if (storeLedger((items2) => applyFixedExpense(items2, item, currentMonth).records, 'Fixed expense posted to ' + monthNames.format(new Date(currentMonth + '-01')) + '.')) {
+        buildFixedList()
+      }
+    })
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'danger'
+    remove.textContent = 'Remove'
+    remove.setAttribute('aria-label', 'Remove ' + item.name)
+    remove.addEventListener('click', () => {
+      const result = removeFixedExpense(localStorage, item.id)
+      if (!result.ok) {
+        fixedFeedback(result.reason)
+        return
+      }
+      buildFixedList()
+    })
+    actions.append(post, remove)
+    row.append(label, actions)
+    holder.append(row)
+  }
+}
+
+el('nav-fixed').addEventListener('click', () => {
+  fixedFeedback('')
+  fixedForm.elements.name.value = ''
+  fixedForm.elements.amount.value = ''
+  refreshFixedCategoryOptions()
+  buildFixedList()
+  fixedDialog.showModal()
+  fixedForm.elements.name.focus()
+})
+
+fixedForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const parsed = parseMoney(fixedForm.elements.amount.value)
+  const cents = parsed ? Math.abs(parsed.cents) : 0
+  const result = addFixedExpense(localStorage, {
+    name: fixedForm.elements.name.value,
+    cents,
+    currency: fixedForm.elements.currency.value === 'SGD' ? 'SGD' : 'MYR',
+    category: fixedCategorySelect.value,
+  })
+  if (!result.ok) {
+    fixedFeedback(result.reason)
+    return
+  }
+  fixedForm.elements.name.value = ''
+  fixedForm.elements.amount.value = ''
+  fixedFeedback('')
+  buildFixedList()
 })
 
 fields.category.replaceChildren(...categories.map((category) => new Option(category, category)))

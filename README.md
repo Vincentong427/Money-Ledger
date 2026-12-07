@@ -35,6 +35,10 @@ Open http://127.0.0.1:4317. The same static build is deployed by GitHub Pages.
 
 Use `Date,Description,Amount,Type,Category`, or separate `Debit` and `Credit` columns. A signed Amount uses a minus sign for an expense and a positive number for income. Set `Type` explicitly for unsigned expenses and own-account transfers. Amounts are in MYR by default; an optional `Currency` column accepts `SGD`, with an optional `Rate` column recording the ringgit rate captured at transaction time. Download the template in the import dialog to see an example. Money Ledger supports imports and exports, with manual review of duplicates.
 
+## Fixed expenses
+
+Monthly commitments like rent, insurance and subscriptions can be saved once under **Fixed expenses** and posted into the current month's ledger with one click when they are paid. Each posting becomes a normal transaction (dated the 1st of the month, source "Fixed") that syncs, exports and filters like any other record, and posting the same month twice is a no-op. Fixed expenses support both currencies and a category.
+
 ## Multi-currency
 
 Transactions can be recorded in MYR or SGD, chosen per transaction in the entry form. The exchange rate to ringgit is entered (or accepted from the default) when saving an SGD transaction and kept on that record, so historical totals stay stable. Overview totals, the spending chart and net cash flow are shown in a base currency — RM by default, switchable to S$ in the period controls. Each transaction's own currency is always shown in the table. Receipt scanning reads `S$`/`SGD` amounts directly; other foreign currencies are still flagged for manual review.
