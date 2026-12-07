@@ -1,3 +1,4 @@
+import { setupCalculator } from './calculator.js'
 import {
   categories, combineReceiptReads, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
   readReceipt, readStatement, receiptFields, savedMerchantCategory, similarTransaction,
@@ -10,6 +11,8 @@ import { currencies, readBaseCurrency, readRates, recordCentsIn, writeRates } fr
 import { addFixedExpense, applyFixedExpense, monthlyFixedCents, postedMonths, readFixedExpenses, removeFixedExpense } from './recurring.js'
 
 import { parseLedgerState } from './sync.js'
+
+setupCalculator()
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'

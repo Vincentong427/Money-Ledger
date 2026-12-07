@@ -37,6 +37,8 @@
     <symbol id="icon-other" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3h8M9 11h6"/></symbol>
     <symbol id="icon-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 8.5 3.5 3.5 0 0 1 17.5 18Z"/><path d="M12 12v6m-2.5-3.5L12 12l2.5 2.5"/></symbol>
     <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
+    <symbol id="icon-calculator" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8m-8 4h.01m4 0h.01m4 0h.01m-8 4h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01m4 0h.01"/></symbol>
+    <symbol id="icon-backspace" viewBox="0 0 24 24"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-7-7 7-7Zm3 4 6 6m0-6-6 6"/></symbol>
   </svg>
   <a href="#overview" class="skip-link">Skip to content</a>
   <div class="layout">
@@ -48,6 +50,7 @@
         <button id="nav-import" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Import CSV</button>
         <button id="nav-categories" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Categories</button>
         <button id="nav-fixed" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-receipt"></use></svg> Fixed expenses</button>
+        <button id="nav-calculator" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-calculator"></use></svg> Calculator</button>
       </nav>
       <button id="nav-account" type="button" class="account-entry" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-user"></use></svg> Sign in to sync</button>
       <div class="account" id="account-box" hidden>
@@ -290,6 +293,40 @@
       </div>
     </form>
     <fieldset class="import-list"><legend>Your fixed expenses</legend><div id="fixed-list"></div></fieldset>
+  </dialog>
+  <dialog id="calculator-dialog" aria-labelledby="calculator-title">
+    <div class="dialog-heading">
+      <h2 id="calculator-title">Calculator</h2>
+      <button type="button" class="close" data-close aria-label="Close calculator"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button>
+    </div>
+    <form id="calculator-form">
+      <div class="calculator-display">
+        <label for="calculator-expression" class="sr-only">Calculation</label>
+        <input id="calculator-expression" type="text" inputmode="none" maxlength="120" autocomplete="off" spellcheck="false" placeholder="0" aria-describedby="calculator-error" autofocus>
+        <output id="calculator-result" for="calculator-expression" aria-label="Result" aria-live="polite">—</output>
+      </div>
+      <p id="calculator-error" role="alert" hidden></p>
+      <div id="calculator-keypad" class="calculator-keypad">
+        <button type="button" class="secondary calculator-wide" data-calc-key="clear">Clear</button>
+        <button type="button" class="secondary" data-calc-key="backspace" aria-label="Backspace"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-backspace"></use></svg></button>
+        <button type="button" class="secondary calculator-operator" data-calc-key="÷" aria-label="Divide">÷</button>
+        <button type="button" class="secondary" data-calc-key="7">7</button>
+        <button type="button" class="secondary" data-calc-key="8">8</button>
+        <button type="button" class="secondary" data-calc-key="9">9</button>
+        <button type="button" class="secondary calculator-operator" data-calc-key="×" aria-label="Multiply">×</button>
+        <button type="button" class="secondary" data-calc-key="4">4</button>
+        <button type="button" class="secondary" data-calc-key="5">5</button>
+        <button type="button" class="secondary" data-calc-key="6">6</button>
+        <button type="button" class="secondary calculator-operator" data-calc-key="−" aria-label="Subtract">−</button>
+        <button type="button" class="secondary" data-calc-key="1">1</button>
+        <button type="button" class="secondary" data-calc-key="2">2</button>
+        <button type="button" class="secondary" data-calc-key="3">3</button>
+        <button type="button" class="secondary calculator-operator" data-calc-key="+" aria-label="Add">+</button>
+        <button type="button" class="secondary calculator-wide" data-calc-key="0">0</button>
+        <button type="button" class="secondary" data-calc-key="." aria-label="Decimal point">.</button>
+        <button type="submit" class="primary" aria-label="Calculate">=</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>
