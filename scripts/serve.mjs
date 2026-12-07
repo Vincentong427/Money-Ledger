@@ -25,5 +25,5 @@ const server = createServer(async (request, response) => {
   }
 })
 server.listen(Number(process.env.PORT ?? 4317), '127.0.0.1', () => {
-  console.log('Ringgit Ledger at http://127.0.0.1:' + server.address().port)
+  console.log('Money Ledger at http://127.0.0.1:' + server.address().port)
 })

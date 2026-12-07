@@ -1,17 +1,38 @@
-# Ringgit Ledger
+# Money Ledger
 
-Read TNG eWallet, bank, or shop receipt screenshots in English and Bahasa Melayu. OCR runs in the browser using assets served with the app. Check the extracted fields before saving. Images and extracted raw text are not stored. Transaction records live in this browser's local storage. Use **Export CSV** to keep a copy or move your ledger to another browser.
+A browser-based MYR ledger for people who keep payment screenshots and want to track everyday expenses without retyping every receipt.
+
+- [Open Money Ledger](https://vincentong427.github.io/Money-Ledger/)
+- [Watch the competition demo](https://github.com/Vincentong427/Money-Ledger/releases/tag/demo)
+
+## Try it
+
+1. Choose **Try a sample receipt** to see screenshot reading with fictional data.
+2. Crop a receipt to show only the merchant, amount and date. Cover names, account numbers, payment references and QR codes, then tick the confirmation below the scan area.
+3. Review the suggested fields and save the transaction. Mark a wallet top-up or movement between your own accounts as **Transfer**.
+4. Use **Import CSV** to review a statement in bulk, or **Export CSV** to make a private backup.
+
+English and Bahasa Melayu screenshots are read on-device by [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best). [Papa Parse](https://www.papaparse.com/) reads and writes CSV. Screenshots and raw OCR text are temporary. Only the reviewed fields are stored in the current browser. Clear browser data to remove the ledger, and keep a private CSV backup if you need to move between devices.
 
 ## Run locally
 
+With Node.js 24 and npm installed:
+
 ```powershell
 npm.cmd ci
+npm.cmd test
 npm.cmd run build
 npm.cmd run dev
 ```
 
-Open http://127.0.0.1:4317. Run `npm.cmd test` to verify receipt and statement parsing.
+Open http://127.0.0.1:4317. The same static build is deployed by GitHub Pages.
 
-## CSV import
+## CSV format
 
-The template accepts `Date,Description,Amount,Type,Category`. You can also use `Debit` and `Credit` columns, and optional `Currency` (MYR only). With a signed Amount column, negatives are expenses and positives are income. Set Type explicitly for unsigned expenses and own-account transfers. Review the selected rows before importing. Downloading and reimporting the file can move your records between browsers. There is no direct bank or TNG account link or automatic multi-device sync. A CSV copy contains your transaction details and should be stored privately.
+Use `Date,Description,Amount,Type,Category`, or separate `Debit` and `Credit` columns. A signed Amount uses a minus sign for an expense and a positive number for income. Set `Type` explicitly for unsigned expenses and own-account transfers. Use MYR amounts. Download the template in the import dialog to see an example. Money Ledger supports imports and exports, with manual review of duplicates.
+
+## Competition evidence
+
+The demo uses fictional receipts to demonstrate the workflow. A separate, consenting person outside the team must use the product, with their approved proof submitted through the official portal. Keep personal and financial account information out of demo and proof materials. Enable judge access only through the public demo and repository links.
+
+The [ILMUcode Jom Bina competition page](https://hackathon.ilmu.ai/competitions/2) lists the required submission materials. Confirm team eligibility and use the 8 December 2026, 11:59 a.m. MYT cutoff stated in section 9.1 of the competition terms.

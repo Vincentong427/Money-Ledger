@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Scan receipts and keep track of your income and expenses in ringgit.">
-  <title>Ringgit Ledger</title>
+  <title>Money Ledger</title>
   <link rel="stylesheet" href="./style.css">
   <script defer src="./vendor/papaparse.js"></script>
   <script defer src="./ocr/tesseract.min.js"></script>
@@ -13,7 +13,7 @@
 <body>
   <div class="layout">
     <aside class="rail">
-      <a class="brand" href="#overview"><span class="mark" aria-hidden="true">RM</span> Ringgit Ledger</a>
+      <a class="brand" href="#overview"><span class="mark" aria-hidden="true">RM</span> Money Ledger</a>
       <nav aria-label="Workspace">
         <a href="#overview">Overview</a>
         <a href="#transactions">Transactions</a>
@@ -64,6 +64,10 @@
             <span>PNG, JPEG or WebP · up to 16 MB</span>
           </button>
           <input id="receipt-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <label class="privacy-check">
+            <input type="checkbox" id="receipt-safe">
+            I’ve covered personal names, account numbers, payment references and QR codes.
+          </label>
           <div class="receipt-actions">
             <p id="scan-status" role="status">Your screenshot is read on this device.</p>
             <button id="scan-sample" type="button" class="text-button">Try a sample receipt</button>
@@ -113,11 +117,11 @@
     <p id="record-hint"></p>
     <div id="receipt-preview" hidden>
       <img id="receipt-image" alt="The screenshot you selected">
-      <details><summary>Text found in screenshot</summary><pre id="raw-text"></pre></details>
+
     </div>
     <form id="record-form">
       <div class="fields">
-        <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" required></label>
+        <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" aria-describedby="description-help" required><span id="description-help">Leave out names and financial account details.</span></label>
         <label>Amount (MYR)<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
         <label>Transaction date<input name="date" type="date" required></label>
         <label>Type<select name="kind" required>
@@ -138,6 +142,10 @@
   <dialog id="import-dialog" aria-labelledby="import-title">
     <div class="dialog-heading"><h2 id="import-title">Import a CSV statement</h2><button type="button" class="close" data-close aria-label="Close CSV import">×</button></div>
     <p>Use Date, Description and Amount columns, or separate Debit and Credit columns. Add a Type column to mark transfers.</p>
+    <label class="privacy-check">
+      <input type="checkbox" id="csv-safe">
+      I’ve removed names and financial account details from the CSV.
+    </label>
     <div class="actions file-actions">
       <button id="choose-csv" type="button" class="secondary">Choose CSV</button>
       <button id="csv-template" type="button" class="text-button">Download template</button>

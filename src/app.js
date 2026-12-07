@@ -186,7 +186,7 @@ function recordFeedback(message) {
   feedback.hidden = message.length === 0
 }
 
-function openRecord({ item, scan, file, text = '', sample = false } = {}) {
+function openRecord({ item, scan, file, sample = false } = {}) {
   edit = item ?? null
   staged = scan ? { source: scan.source, sample } : null
   duplicateApproved = false
@@ -211,7 +211,6 @@ function openRecord({ item, scan, file, text = '', sample = false } = {}) {
   if (file) {
     screenshotUrl = URL.createObjectURL(file)
     el('receipt-image').src = screenshotUrl
-    el('raw-text').textContent = text || 'No text could be read. You can fill in the details yourself.'
   }
   recordDialog.showModal()
 }
@@ -220,8 +219,6 @@ recordDialog.addEventListener('close', () => {
   if (screenshotUrl) URL.revokeObjectURL(screenshotUrl)
   screenshotUrl = undefined
   el('receipt-image').removeAttribute('src')
-  el('raw-text').textContent = ''
-  el('receipt-preview').querySelector('details').open = false
 })
 
 recordForm.addEventListener('input', () => {
@@ -287,6 +284,7 @@ el('remove-record').addEventListener('click', () => {
 async function scanReceipt(file, sample = false) {
   if (!file || scanning || recordDialog.open) return
   const status = el('scan-status')
+  if (!sample && !receiptIsRedacted()) return
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 16 * 1024 * 1024) {
     status.textContent = 'Choose a PNG, JPEG or WebP file under 16 MB.'
     return
@@ -326,7 +324,7 @@ async function scanReceipt(file, sample = false) {
     try { await worker?.terminate() } catch { /* A failed worker is already unusable. */ }
     scanning = false
     scanButton.disabled = sampleButton.disabled = false
-    if (!recordDialog.open && !importDialog.open) openRecord({ scan: readReceipt(text), file, text, sample })
+    if (!recordDialog.open && !importDialog.open) openRecord({ scan: readReceipt(text), file, sample })
   }
 }
 
@@ -357,6 +355,7 @@ function saveCsv(csv, filename) {
 
 function showImport() {
   importRows = []
+  el('csv-safe').checked = false
   importForm.hidden = true
   el('import-status').textContent = 'For signed amounts, a minus sign means expense and a positive amount means income.'
   el('import-preview').replaceChildren()
@@ -431,10 +430,20 @@ importForm.addEventListener('submit', (event) => {
 })
 
 fields.category.replaceChildren(...categories.map((category) => new Option(category, category)))
-scanButton.addEventListener('click', () => receiptInput.click())
+function receiptIsRedacted() {
+  if (el('receipt-safe').checked) return true
+  el('scan-status').textContent = 'Cover personal and account details, then tick the box before scanning.'
+  el('receipt-safe').focus()
+  return false
+}
+
+scanButton.addEventListener('click', () => {
+  if (receiptIsRedacted()) receiptInput.click()
+})
 receiptInput.addEventListener('change', () => {
   void scanReceipt(receiptInput.files[0])
   receiptInput.value = ''
+  el('receipt-safe').checked = false
 })
 sampleButton.addEventListener('click', async () => scanReceipt(await exampleReceipt(), true))
 scanButton.addEventListener('dragover', (event) => {
@@ -446,19 +455,29 @@ scanButton.addEventListener('drop', (event) => {
   event.preventDefault()
   scanButton.classList.remove('drag')
   void scanReceipt(event.dataTransfer.files[0])
+  el('receipt-safe').checked = false
 })
 addButton.addEventListener('click', () => openRecord())
 el('nav-import').addEventListener('click', showImport)
-el('choose-csv').addEventListener('click', () => el('csv-file').click())
+function statementIsRedacted() {
+  if (el('csv-safe').checked) return true
+  el('import-status').textContent = 'Remove personal and account details, then tick the box before choosing a CSV.'
+  el('csv-safe').focus()
+  return false
+}
+
+el('choose-csv').addEventListener('click', () => {
+  if (statementIsRedacted()) el('csv-file').click()
+})
 el('csv-file').addEventListener('change', (event) => {
-  void reviewCSV(event.target.files[0])
+  if (statementIsRedacted()) void reviewCSV(event.target.files[0])
   event.target.value = ''
 })
 el('csv-template').addEventListener('click', () => saveCsv(
   'Date,Description,Amount,Type,Category\n' + today + ',Example receipt,24.50,expense,Food & drink\n',
-  'ringgit-ledger-template.csv',
+  'money-ledger-template.csv',
 ))
-el('export-ledger').addEventListener('click', () => saveCsv(exportStatement(ledger), 'ringgit-ledger.csv'))
+el('export-ledger').addEventListener('click', () => saveCsv(exportStatement(ledger), 'money-ledger.csv'))
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close())
 for (const id of ['period', 'search', 'filter']) el(id).addEventListener('input', render)
 window.addEventListener('storage', (event) => {

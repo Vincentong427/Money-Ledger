@@ -24,5 +24,5 @@ await mkdir('dist/licenses', { recursive: true })
 for (const [name, file] of [['tesseract.js', 'LICENSE.md'], ['tesseract.js-core', 'LICENSE'], ['papaparse', 'LICENSE']]) {
   await copyFile(join(modules, name, file), join('dist/licenses', name + '.txt'))
 }
-console.log('Ringgit Ledger built in dist.')
+console.log('Money Ledger built in dist.')
 

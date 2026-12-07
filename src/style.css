@@ -130,8 +130,9 @@ dialog p { color: var(--muted); font-size: 14px; }
 .dialog-actions { justify-content: flex-end; margin-top: 16px; }
 #receipt-preview { margin-top: 12px; }
 #receipt-image { display: block; max-height: 135px; max-width: 100%; object-fit: contain; margin-bottom: 8px; border-radius: 5px; border: 1px solid var(--line); }
-details { font-size: 14px; cursor: pointer; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #eef5f1; border-radius: 5px; padding: 10px; }
+.privacy-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+.privacy-check input { flex: 0 0 16px; width: 16px; height: 16px; min-height: 0; margin: 3px 0 0; accent-color: var(--green); }
+#description-help { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; font-weight: 400; }
 .form-message { margin-top: 10px; }
 #record-feedback { color: #8b3a24; }
 .file-actions { margin-top: 12px; }
