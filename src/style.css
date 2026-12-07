@@ -128,6 +128,8 @@ dialog p { color: var(--muted); font-size: 14px; }
 .fields label { font-weight: 650; font-size: 14px; }
 .fields input, .fields select { display: block; width: 100%; min-width: 0; margin-top: 4px; font-weight: 400; }
 .dialog-actions { justify-content: flex-end; margin-top: 16px; }
+#receipt-review { margin-top: 8px; padding: 8px 11px; color: #703e16; background: #fff2d9; border-radius: 8px; }
+#category-suggestion { margin-top: 4px; }
 #receipt-preview { margin-top: 12px; }
 #receipt-image { display: block; max-height: 135px; max-width: 100%; object-fit: contain; margin-bottom: 8px; border-radius: 5px; border: 1px solid var(--line); }
 .privacy-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 14px; }

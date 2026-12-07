@@ -1,6 +1,7 @@
 import Papa from './vendor/papaparse.mjs'
 import { redactLedgerDescription } from './privacy.js'
 
+export const receiptFields = ['description', 'amount', 'date', 'kind']
 export const kinds = ['expense', 'income', 'transfer']
 export const categories = ['Food & drink', 'Transport', 'Shopping', 'Bills', 'Groceries', 'Health', 'Salary', 'Other']
 
@@ -53,8 +54,27 @@ export function malaysiaDate(now = new Date()) {
 const foodMerchantPrefix = /^(?:restaurant|rest[o0]ran|kedai\s*makan|kopitiam|warung|kafe|caf[eé]|coffeehouse)/i
 const foodWords = /\b(?:restaurant|rest[o0]ran|kedai makan|kopitiam|warung|kafe|cafe|coffee|kopi|food|dining|makan|mamak|bistro|bakery|bakeri|patisserie|catering|pizza|burger|breakfast|dessert|bubble tea|nasi lemak)\b/
 
+function merchantWords(name) {
+  return String(name ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+function merchantKey(name) {
+  return merchantWords(name).replaceAll(' ', '')
+}
+
+export function savedMerchantCategory(records, description, kind) {
+  const key = merchantKey(description)
+  if (key.length < 3 || !kind) return ''
+
+  const matching = new Set(records
+    .filter((record) => record.kind === kind && categories.includes(record.category) && merchantKey(record.description) === key)
+    .map((record) => record.category))
+  return matching.size === 1 ? [...matching][0] : ''
+}
+
 export function guessCategory(name, kind) {
-  const words = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const words = merchantWords(name)
   if (kind === 'income' && /\b(?:salary|payroll|gaji)\b/.test(words)) return 'Salary'
   if (kind !== 'expense') return 'Other'
   if (foodMerchantPrefix.test(words) || foodWords.test(words)) return 'Food & drink'
@@ -126,7 +146,7 @@ function readAmount(lines) {
   }
   const amount = values.size === 1 ? [...values.entries()][0] : null
   const foreign = /\b(?:USD|SGD|IDR|EUR|GBP|THB|JPY|CNY)\s*[+-]?\s*\d/i.test(label || lines.join('\n'))
-  return { cents: foreign ? null : amount?.[0] ?? null, credit: !foreign && amount?.[1] === true, foreign }
+  return { cents: foreign ? null : amount?.[0] ?? null, credit: !foreign && amount?.[1] === true, foreign, ambiguous: values.size > 1 }
 }
 
 export function readReceipt(receipt) {
@@ -134,9 +154,9 @@ export function readReceipt(receipt) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   const source = /touch\s*['’]?\s*n\s*['’]?\s*go\b|\btng\b/i.test(text) ? 'TNG'
     : /\b(?:bank|duit\s*now|maybank|cimb|rhb|hong leong|public bank|bsn)\b/i.test(text) || qrHeading.test(text) ? 'Bank' : 'Receipt'
-  const { cents, credit, foreign } = readAmount(lines)
+  const { cents, credit, foreign, ambiguous } = readAmount(lines)
   const dated = labelledValue(lines, dateLabel)
-  const dates = (dated ? [dated] : lines).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean)
+  const dates = new Set((dated ? [dated] : lines).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean))
   const description = readMerchant(lines)
   const kind = /\b(?:top[- ]?up|reload|own account|akaun sendiri)\b/i.test(text) ? 'transfer'
     : cents < 0 ? 'expense'
@@ -144,14 +164,36 @@ export function readReceipt(receipt) {
     : /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada|other expenses|expenses|perbelanjaan)\b/i.test(text) ? 'expense' : ''
   return {
     amount: cents === null ? '' : (Math.abs(cents) / 100).toFixed(2),
-    date: new Set(dates).size === 1 ? dates[0] : '',
+    date: dates.size === 1 ? [...dates][0] : '',
     description,
     kind,
     category: guessCategory(description, kind || 'expense'),
     source,
     pending: /^(?:(?:status|transaction status)\s*[:=-]?\s*)?(?:pending|failed|declined|unsuccessful|cancelled|gagal|dalam proses)\s*$/im.test(text),
     foreignCurrency: foreign,
+    conflicts: [...(ambiguous ? ['amount'] : []), ...(dates.size > 1 ? ['date'] : [])],
   }
+}
+
+export function combineReceiptReads(first, second) {
+  const conflicts = new Set([...first.conflicts, ...second.conflicts])
+  const draft = { ...first, pending: first.pending || second.pending, foreignCurrency: first.foreignCurrency || second.foreignCurrency }
+  if (first.source !== second.source) {
+    draft.source = first.source === 'Receipt' ? second.source : second.source === 'Receipt' ? first.source : 'Receipt'
+  }
+
+  for (const field of receiptFields) {
+    const initial = first[field]
+    const alternative = second[field]
+    const agrees = field === 'description' ? merchantKey(initial) === merchantKey(alternative) : initial === alternative
+    if (initial && alternative && !agrees) conflicts.add(field)
+    draft[field] = conflicts.has(field) ? '' : initial || alternative
+  }
+
+  if (draft.foreignCurrency) draft.amount = ''
+  draft.category = guessCategory(draft.description, draft.kind || 'expense')
+  draft.conflicts = [...conflicts]
+  return draft
 }
 
 function normaliseHeader(header) {

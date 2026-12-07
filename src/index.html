@@ -115,9 +115,9 @@
   <dialog id="record-dialog" aria-labelledby="record-title">
     <div class="dialog-heading"><h2 id="record-title">Add transaction</h2><button type="button" class="close" data-close aria-label="Close transaction form">×</button></div>
     <p id="record-hint"></p>
+    <p id="receipt-review" role="status" hidden></p>
     <div id="receipt-preview" hidden>
       <img id="receipt-image" alt="The screenshot you selected">
-
     </div>
     <form id="record-form">
       <div class="fields">
@@ -128,7 +128,11 @@
           <option value="" disabled>Choose a type</option>
           <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer between own accounts</option>
         </select></label>
-        <label>Category<select name="category" required></select></label>
+        <div>
+          <label for="record-category">Category</label>
+          <select id="record-category" name="category" aria-describedby="category-suggestion" required></select>
+          <p id="category-suggestion" hidden></p>
+        </div>
       </div>
       <p class="form-message" id="record-feedback" role="alert" hidden></p>
       <div class="dialog-actions">

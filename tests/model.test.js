@@ -3,7 +3,7 @@ import test from 'node:test'
 import Papa from 'papaparse'
 import { redactLedgerDescription } from '../src/privacy.js'
 globalThis.Papa = Papa
-const { exportStatement, parseDate, parseMoney, readReceipt, readStatement, similarTransaction } = await import('../src/model.js')
+const { combineReceiptReads, exportStatement, parseDate, parseMoney, readReceipt, readStatement, savedMerchantCategory, similarTransaction } = await import('../src/model.js')
 
 test('validates MYR amounts and Malaysian date formats without rounding', () => {
   assert.equal(parseMoney('RM 1,200.05'), 120005)
@@ -17,7 +17,7 @@ test('validates MYR amounts and Malaysian date formats without rounding', () => 
 
 test('reads a receipt total without confusing it with balance or fees', () => {
   const result = readReceipt('TNG eWallet\nPayment successful\nTotal paid: RM 24.50\nBalance: RM 149.50\nMerchant: Kopi Contoh\nDate: 07 Dec 2026')
-  assert.deepEqual(result, { amount: '24.50', date: '2026-12-07', description: 'Kopi Contoh', kind: 'expense', category: 'Food & drink', source: 'TNG', pending: false, foreignCurrency: false })
+  assert.deepEqual(result, { amount: '24.50', date: '2026-12-07', description: 'Kopi Contoh', kind: 'expense', category: 'Food & drink', source: 'TNG', pending: false, foreignCurrency: false, conflicts: [] })
   assert.equal(readReceipt('TNG Reload\nAmount: RM 50.00').kind, 'transfer')
   assert.equal(readReceipt('DuitNow\nPayment received\nReceived from: Example Employer').kind, 'income')
   assert.equal(readReceipt('Payment successful\nAmount: SGD 24.50').amount, '')
@@ -61,7 +61,7 @@ test('reads a DuitNow QR bank screenshot with a compact restaurant name and sign
   ].join('\n')
   assert.deepEqual(readReceipt(receipt), {
     amount: '18.20', date: '2026-12-02', kind: 'expense', description: 'RESTORAN CONTOHMUAR',
-    category: 'Food & drink', source: 'Bank', pending: false, foreignCurrency: false,
+    category: 'Food & drink', source: 'Bank', pending: false, foreignCurrency: false, conflicts: [],
   })
   assert.equal(parseMoney('-RM 18.20'), -1820)
   assert.equal(parseMoney('RM − 18.20'), -1820)
@@ -88,4 +88,42 @@ test('uses merchant cues from shop receipt headings and leaves unfamiliar stores
   assert.equal(unsigned.kind, '')
   assert.equal(unsigned.category, 'Food & drink')
   assert.equal(readReceipt('Example Bank\nTransfer amount:\nPayment details\n-RM 23.40').amount, '23.40')
+})
+
+test('a second layout can fill a missing field without discarding the first scan', () => {
+  const first = readReceipt('Payment successful\nMerchant: Café Contoh\nDate: 07 Dec 2026')
+  const second = readReceipt('Total paid: RM 18.60\nMerchant: CafeContoh')
+  const draft = combineReceiptReads(first, second)
+  assert.equal(draft.description, 'Café Contoh')
+  assert.equal(draft.date, '2026-12-07')
+  assert.equal(draft.amount, '18.60')
+  assert.equal(draft.kind, 'expense')
+  assert.equal(draft.category, 'Food & drink')
+  assert.deepEqual(draft.conflicts, [])
+})
+
+test('conflicting amounts and dates need confirmation, even if another layout reads just one candidate', () => {
+  const first = readReceipt('RM 18.60\nRM 31.75\n07 Dec 2026')
+  const second = readReceipt('Total: RM 18.60\n08 Dec 2026')
+  const draft = combineReceiptReads(first, second)
+  assert.equal(draft.amount, '')
+  assert.equal(draft.date, '')
+  assert.deepEqual(draft.conflicts, ['amount', 'date'])
+
+  const foreign = combineReceiptReads(readReceipt('Total: RM 18.60'), readReceipt('Total: SGD 18.60'))
+  assert.equal(foreign.amount, '')
+  assert.equal(foreign.foreignCurrency, true)
+})
+
+test('reuses a consistent saved category for the same merchant and transaction type', () => {
+  const ledger = [
+    { description: 'Café Contoh', kind: 'expense', category: 'Shopping' },
+    { description: 'Cafe-Contoh', kind: 'expense', category: 'Shopping' },
+    { description: 'Café Contoh', kind: 'income', category: 'Salary' },
+  ]
+  assert.equal(savedMerchantCategory(ledger, 'CAFECONTOH', 'expense'), 'Shopping')
+  assert.equal(savedMerchantCategory(ledger, 'Cafe Contoh', 'income'), 'Salary')
+  assert.equal(savedMerchantCategory(ledger, 'Cafe Contoh Muar', 'expense'), '')
+  assert.equal(savedMerchantCategory(ledger, 'Cafe Contoh', ''), '')
+  assert.equal(savedMerchantCategory([...ledger, { description: 'Cafe Contoh', kind: 'expense', category: 'Food & drink' }], 'CAFECONTOH', 'expense'), '')
 })

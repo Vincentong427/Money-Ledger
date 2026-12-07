@@ -1,6 +1,6 @@
 import {
-  categories, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
-  readReceipt, readStatement, similarTransaction,
+  categories, combineReceiptReads, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
+  readReceipt, readStatement, receiptFields, savedMerchantCategory, similarTransaction,
 } from './model.js'
 import { redactLedgerDescription } from './privacy.js'
 
@@ -188,10 +188,41 @@ function recordFeedback(message) {
   feedback.hidden = message.length === 0
 }
 
+const receiptLabels = { description: 'merchant', amount: 'amount', date: 'date', kind: 'transaction type' }
+const reviewList = new Intl.ListFormat('en-MY', { style: 'long', type: 'conjunction' })
+
+function updateReceiptReview() {
+  const notice = el('receipt-review')
+  const pending = staged ? receiptFields.filter((field) => !fields[field].value.trim()) : []
+  const disputed = pending.filter((field) => staged.conflicts.includes(field))
+  const missing = pending.filter((field) => !staged.conflicts.includes(field))
+  const names = (items) => reviewList.format(items.map((field) => receiptLabels[field]))
+  notice.textContent = [
+    disputed.length ? 'The readings disagree on the ' + names(disputed) + '. Check the screenshot.' : '',
+    missing.length ? 'Fill in the ' + names(missing) + ' from the screenshot.' : '',
+  ].filter(Boolean).join(' ')
+  notice.hidden = pending.length === 0
+}
+
+function updateCategorySuggestion() {
+  const hint = el('category-suggestion')
+  if (categoryEdited) {
+    hint.hidden = true
+    return
+  }
+  const merchant = fields.description.value
+  const kind = fields.kind.value
+  const saved = savedMerchantCategory(ledger, merchant, kind)
+  const category = saved || guessCategory(merchant, kind || 'expense')
+  fields.category.value = category
+  hint.textContent = saved ? 'Based on your saved transactions for this merchant.' : 'Suggested from the merchant name.'
+  hint.hidden = !saved && category === 'Other'
+}
+
 function openRecord({ item, scan, file, sample = false } = {}) {
   edit = item ?? null
   categoryEdited = Boolean(item)
-  staged = scan ? { source: scan.source, sample } : null
+  staged = scan ? { source: scan.source, sample, conflicts: scan.conflicts } : null
   duplicateApproved = false
   deleteConfirmed = false
   el('record-save').textContent = 'Save transaction'
@@ -208,7 +239,9 @@ function openRecord({ item, scan, file, sample = false } = {}) {
   fields.amount.value = item ? (item.cents / 100).toFixed(2) : scan?.amount ?? ''
   fields.date.value = item?.date ?? scan?.date ?? (file ? '' : today)
   fields.kind.value = item?.kind ?? scan?.kind ?? 'expense'
-  fields.category.value = item?.category ?? scan?.category ?? 'Other'
+  fields.category.value = item?.category ?? 'Other'
+  updateCategorySuggestion()
+  updateReceiptReview()
   recordFeedback('')
   el('receipt-preview').hidden = !file
   if (file) {
@@ -226,9 +259,8 @@ recordDialog.addEventListener('close', () => {
 
 recordForm.addEventListener('input', (event) => {
   if (event.target === fields.category) categoryEdited = true
-  if (!categoryEdited && (event.target === fields.description || event.target === fields.kind)) {
-    fields.category.value = guessCategory(fields.description.value.trim(), fields.kind.value || 'expense')
-  }
+  if ([fields.category, fields.description, fields.kind].includes(event.target)) updateCategorySuggestion()
+  if (staged && receiptFields.some((field) => event.target === fields[field])) updateReceiptReview()
   if (!duplicateApproved) return
   duplicateApproved = false
   el('record-save').textContent = 'Save transaction'
@@ -288,6 +320,21 @@ el('remove-record').addEventListener('click', () => {
   } else recordFeedback('Could not remove the transaction.')
 })
 
+async function readScatteredText(worker, canvas) {
+  let timeout
+  const deadline = new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(new Error('Second scan timed out')), 12_000)
+  })
+  try {
+    const read = worker
+      .setParameters({ tessedit_pageseg_mode: globalThis.Tesseract.PSM.SPARSE_TEXT })
+      .then(() => worker.recognize(canvas))
+    return await Promise.race([deadline, read])
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function scanReceipt(file, sample = false) {
   if (!file || scanning || recordDialog.open) return
   const status = el('scan-status')
@@ -300,7 +347,8 @@ async function scanReceipt(file, sample = false) {
   scanning = true
   scanButton.disabled = sampleButton.disabled = true
   status.textContent = 'Preparing the screenshot…'
-  let text = ''
+  let scan = readReceipt('')
+  let secondPass = false
   let worker
   try {
     const bitmap = await createImageBitmap(file)
@@ -319,19 +367,34 @@ async function scanReceipt(file, sample = false) {
       workerPath: asset('worker.min.js'), corePath: asset(''), langPath: asset(''),
       workerBlobURL: false,
       logger: ({ status: phase, progress }) => {
-        if (phase === 'recognizing text') status.textContent = 'Reading screenshot… ' + Math.round(progress * 100) + '%'
+        if (phase === 'recognizing text') {
+          const message = secondPass ? 'Checking another layout… ' : 'Reading screenshot… '
+          status.textContent = message + Math.round(progress * 100) + '%'
+        }
       },
     })
     const result = await worker.recognize(canvas)
-    text = result.data.text.trim()
-    status.textContent = text ? 'Screenshot read. Review the extracted details.' : 'No text found. Enter the details yourself.'
+    let hasText = Boolean(result.data.text.trim())
+    scan = readReceipt(result.data.text)
+    if (!scan.foreignCurrency && receiptFields.some((field) => !scan[field])) {
+      secondPass = true
+      status.textContent = 'Checking another layout…'
+      try {
+        const alternative = await readScatteredText(worker, canvas)
+        hasText ||= Boolean(alternative.data.text.trim())
+        scan = combineReceiptReads(scan, readReceipt(alternative.data.text))
+      } catch {
+        // The first scan still provides a draft if the second one cannot finish.
+      }
+    }
+    status.textContent = hasText ? 'Screenshot read. Review the extracted details.' : 'No text found. Enter the details yourself.'
   } catch {
     status.textContent = 'Could not read this screenshot. You can enter the details yourself.'
   } finally {
     try { await worker?.terminate() } catch { /* A failed worker is already unusable. */ }
     scanning = false
     scanButton.disabled = sampleButton.disabled = false
-    if (!recordDialog.open && !importDialog.open) openRecord({ scan: readReceipt(text), file, sample })
+    if (!recordDialog.open && !importDialog.open) openRecord({ scan, file, sample })
   }
 }
 
