@@ -11,71 +11,106 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
+  <svg class="icon-library" aria-hidden="true" width="0" height="0" focusable="false">
+    <symbol id="icon-overview" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9h17M10 9v11.5"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-scan" viewBox="0 0 24 24"><path d="M8 4H6a2 2 0 0 0-2 2v2m12-4h2a2 2 0 0 1 2 2v2M4 16v2a2 2 0 0 0 2 2h2m12-4v2a2 2 0 0 1-2 2h-2M8 9h8m-8 3h8m-8 3h5"/></symbol>
+    <symbol id="icon-wallet" viewBox="0 0 24 24"><path d="M20 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2m-2-8h3v8h-3a4 4 0 0 1 0-8Z"/><path d="M17.5 12h.01M4 7h14"/></symbol>
+    <symbol id="icon-banknote" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 12h.01m11 0h.01"/></symbol>
+    <symbol id="icon-receipt" viewBox="0 0 24 24"><path d="M6 4l2 1.5L10 4l2 1.5L14 4l2 1.5L18 4v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 20V4Z"/><path d="M9 9h6m-6 4h6"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 4v15h16M8 15v-4m4 4V7m4 8v-6"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M14 4h6v6m-10 10H4v-6M20 4l-6 6M4 20l6-6"/></symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m14.5 6.5 3 3M4 20l4.5-1 11-11a2.12 2.12 0 0 0-3-3l-11 11L4 20Z"/></symbol>
+    <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M5 8h14m-4-4 4 4-4 4m4 4H5m4-4-4 4 4 4"/></symbol>
+    <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/></symbol>
+  </svg>
+  <a href="#overview" class="skip-link">Skip to content</a>
   <div class="layout">
     <aside class="rail">
       <a class="brand" href="#overview"><span class="mark" aria-hidden="true">RM</span> Money Ledger</a>
       <nav aria-label="Workspace">
-        <a href="#overview">Overview</a>
-        <a href="#transactions">Transactions</a>
-        <button id="nav-import" type="button">Import CSV</button>
+        <a href="#overview" aria-current="location"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-overview"></use></svg> Overview</a>
+        <a href="#transactions"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Transactions</a>
+        <button id="nav-import" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Import CSV</button>
       </nav>
-      <p class="privacy"><span class="privacy-dot" aria-hidden="true"></span> Stored in this browser</p>
+      <p class="privacy"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-lock"></use></svg> Stored in this browser</p>
     </aside>
-    <main id="overview">
+    <main id="overview" tabindex="-1">
       <header class="page-heading">
         <div>
           <h1>Overview</h1>
           <p>Track income and expenses, one receipt at a time.</p>
         </div>
-        <label class="period">Period
-          <select id="period" aria-label="Reporting period"></select>
-        </label>
+        <div class="actions page-actions">
+          <button id="new-record" type="button" class="secondary"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-plus"></use></svg> Add transaction</button>
+          <a href="#receipt" class="primary"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-scan"></use></svg> Scan receipt</a>
+        </div>
       </header>
 
-      <div id="demo-banner" class="banner">
-        <strong>Sample data</strong> Add a real transaction to start your ledger.
+      <div class="overview-controls">
+        <div id="demo-banner" class="banner">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-info"></use></svg>
+          <p><strong>Sample data.</strong> Add a real transaction to start your ledger.</p>
+        </div>
+        <label class="period"><span>Period</span>
+          <select id="period" aria-label="Reporting period"></select>
+        </label>
       </div>
       <p id="notice" role="status" class="app-notice" hidden></p>
 
       <section class="summary" aria-label="Period totals">
         <article class="balance">
-          <h2>Net cash flow</h2>
+          <h2><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-wallet"></use></svg> Net cash flow</h2>
           <p class="metric" id="balance">RM 0.00</p>
           <p class="subtle">Income minus expenses</p>
         </article>
         <article>
-          <h2>Income</h2>
+          <h2><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-banknote"></use></svg> Income</h2>
           <p class="metric" id="income">RM 0.00</p>
-          <p class="subtle" id="income-count"></p>
+          <div class="summary-actions">
+            <p class="subtle" id="income-count"></p>
+            <button class="text-button view-type" type="button" data-type="income" aria-pressed="false">View income</button>
+          </div>
         </article>
         <article>
-          <h2>Expenses</h2>
+          <h2><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-receipt"></use></svg> Expenses</h2>
           <p class="metric" id="expense">RM 0.00</p>
-          <p class="subtle" id="expense-count"></p>
+          <div class="summary-actions">
+            <p class="subtle" id="expense-count"></p>
+            <button class="text-button view-type" type="button" data-type="expense" aria-pressed="false">View expenses</button>
+          </div>
         </article>
       </section>
 
       <div class="tools-grid">
-        <section class="panel receipt-panel" aria-labelledby="receipt-heading">
-          <h2 id="receipt-heading">Scan a receipt</h2>
-          <button id="pick-receipt" type="button" class="drop-area">
-            <span class="receipt-icon" aria-hidden="true"></span>
-            <strong>Choose or drop a screenshot</strong>
-            <span>PNG, JPEG or WebP · up to 16 MB</span>
-          </button>
-          <input id="receipt-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <section id="receipt" class="panel receipt-panel" aria-labelledby="receipt-heading" tabindex="-1">
+          <div class="section-heading">
+            <h2 id="receipt-heading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-scan"></use></svg> Scan a receipt</h2>
+            <button id="scan-sample" type="button" class="text-button">Try a sample receipt</button>
+          </div>
           <label class="privacy-check">
             <input type="checkbox" id="receipt-safe">
             I’ve covered personal names, account numbers, payment references and QR codes.
           </label>
-          <div class="receipt-actions">
-            <p id="scan-status" role="status">Your screenshot is read on this device.</p>
-            <button id="scan-sample" type="button" class="text-button">Try a sample receipt</button>
-          </div>
+          <button id="pick-receipt" type="button" class="drop-area">
+            <span class="drop-icon" aria-hidden="true"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg></span>
+            <strong>Choose or drop a screenshot</strong>
+            <span>PNG, JPEG or WebP · up to 16 MB</span>
+          </button>
+          <input id="receipt-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <progress id="scan-progress" max="100" aria-hidden="true" hidden></progress>
+          <p id="scan-status" role="status">Your screenshot is read on this device.</p>
         </section>
 
         <section class="panel spending-panel" aria-labelledby="spending-heading">
-          <h2 id="spending-heading">Spending by category</h2>
+          <h2 id="spending-heading"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-chart"></use></svg> Spending by category</h2>
+          <p id="spending-instruction" class="section-note" hidden>Select a category to see its transactions.</p>
           <div id="spending"></div>
         </section>
       </div>
@@ -84,18 +119,19 @@
         <header class="section-heading">
           <div>
             <h2 id="transactions-heading" tabindex="-1">Transactions</h2>
-            <p id="transaction-count"></p>
+            <p id="transaction-count" role="status"></p>
           </div>
           <div class="actions">
-            <button id="export-ledger" type="button" class="secondary">Export CSV</button>
-            <button id="new-record" type="button" class="primary">Add transaction</button>
+            <button id="export-ledger" type="button" class="secondary"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-download"></use></svg> Export CSV</button>
           </div>
         </header>
         <div class="table-options">
-          <label class="search-label"><span class="sr-only">Search transactions</span><input id="search" type="search" placeholder="Search transactions"></label>
+          <label class="search-label"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"></use></svg><span class="sr-only">Search transactions</span><input id="search" type="search" placeholder="Search transactions"></label>
           <label><span class="sr-only">Transaction type</span><select id="filter">
             <option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option>
           </select></label>
+          <label><span class="sr-only">Filter by category</span><select id="category-filter"></select></label>
+          <button id="clear-filters" class="text-button" type="button" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg> Clear filters</button>
         </div>
         <div class="table-scroll" id="ledger-scroll">
           <table>
@@ -113,46 +149,49 @@
   </div>
 
   <dialog id="record-dialog" aria-labelledby="record-title">
-    <div class="dialog-heading"><h2 id="record-title">Add transaction</h2><button type="button" class="close" data-close aria-label="Close transaction form">×</button></div>
+    <div class="dialog-heading"><h2 id="record-title">Add transaction</h2><button type="button" class="close" data-close aria-label="Close transaction form"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
     <p id="record-hint"></p>
     <p id="receipt-review" role="status" hidden></p>
-    <div id="receipt-preview" hidden>
-      <img id="receipt-image" alt="The screenshot you selected">
-    </div>
-    <form id="record-form">
-      <div class="fields">
-        <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" aria-describedby="description-help" required><span id="description-help">Leave out names and financial account details.</span></label>
-        <label>Amount (MYR)<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
-        <label>Transaction date<input name="date" type="date" required></label>
-        <label>Type<select name="kind" required>
-          <option value="" disabled>Choose a type</option>
-          <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer between own accounts</option>
-        </select></label>
-        <div>
-          <label for="record-category">Category</label>
-          <select id="record-category" name="category" aria-describedby="category-suggestion" required></select>
-          <p id="category-suggestion" hidden></p>
+    <div class="review-body">
+      <div id="receipt-preview" hidden>
+        <img id="receipt-image" alt="The screenshot you selected">
+        <button id="receipt-size" type="button" class="secondary" aria-controls="receipt-image" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-expand"></use></svg> <span>Enlarge receipt</span></button>
+      </div>
+      <form id="record-form">
+        <div class="fields">
+          <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" aria-describedby="description-help" required><span id="description-help">Leave out names and financial account details.</span></label>
+          <label>Amount (MYR)<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+          <label>Transaction date<input name="date" type="date" required></label>
+          <label>Type<select name="kind" required>
+            <option value="" disabled>Choose a type</option>
+            <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer between own accounts</option>
+          </select></label>
+          <div>
+            <label for="record-category">Category</label>
+            <select id="record-category" name="category" aria-describedby="category-suggestion" required></select>
+            <p id="category-suggestion" hidden></p>
+          </div>
         </div>
-      </div>
-      <p class="form-message" id="record-feedback" role="alert" hidden></p>
-      <div class="dialog-actions">
-        <button id="remove-record" type="button" class="danger" hidden>Delete transaction</button>
-        <button type="button" class="secondary" data-close>Cancel</button>
-        <button type="submit" class="primary" id="record-save">Save transaction</button>
-      </div>
-    </form>
+        <p class="form-message" id="record-feedback" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="remove-record" type="button" class="danger" hidden>Delete transaction</button>
+          <button type="button" class="secondary" data-close>Cancel</button>
+          <button type="submit" class="primary" id="record-save">Save transaction</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
-    <div class="dialog-heading"><h2 id="import-title">Import a CSV statement</h2><button type="button" class="close" data-close aria-label="Close CSV import">×</button></div>
+    <div class="dialog-heading"><h2 id="import-title">Import a CSV statement</h2><button type="button" class="close" data-close aria-label="Close CSV import"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
     <p>Use Date, Description and Amount columns, or separate Debit and Credit columns. Add a Type column to mark transfers.</p>
     <label class="privacy-check">
       <input type="checkbox" id="csv-safe">
       I’ve removed names and financial account details from the CSV.
     </label>
     <div class="actions file-actions">
-      <button id="choose-csv" type="button" class="secondary">Choose CSV</button>
-      <button id="csv-template" type="button" class="text-button">Download template</button>
+      <button id="choose-csv" type="button" class="secondary"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Choose CSV</button>
+      <button id="csv-template" type="button" class="text-button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-download"></use></svg> Download template</button>
     </div>
     <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
     <p id="import-status" class="form-message" role="status">For signed amounts, a minus sign means expense and a positive amount means income.</p>

@@ -23,6 +23,9 @@ const previewRecords = [
 }))
 
 const recordDialog = el('record-dialog')
+const searchBox = el('search')
+const typeFilter = el('filter')
+const categoryFilter = el('category-filter')
 const recordForm = el('record-form')
 const fields = recordForm.elements
 const importDialog = el('import-dialog')
@@ -32,6 +35,7 @@ const scanButton = el('pick-receipt')
 const sampleButton = el('scan-sample')
 const receiptInput = el('receipt-file')
 const amount = (cents) => currency.format(cents / 100)
+const transactionIcons = { income: 'banknote', expense: 'receipt', transfer: 'swap' }
 let ledger = []
 let edit = null
 let staged = null
@@ -78,8 +82,48 @@ function updatePeriods(records) {
   select.value = months.includes(selection) || selection === 'all' ? selection : currentMonth
 }
 
+function svgIcon(name) {
+  const namespace = 'http://www.w3.org/2000/svg'
+  const symbol = document.createElementNS(namespace, 'svg')
+  const reference = document.createElementNS(namespace, 'use')
+  symbol.classList.add('icon')
+  symbol.setAttribute('aria-hidden', 'true')
+  symbol.setAttribute('focusable', 'false')
+  reference.setAttribute('href', '#icon-' + name)
+  symbol.append(reference)
+  return symbol
+}
+
+function resetTransactionFilters() {
+  searchBox.value = ''
+  typeFilter.value = 'all'
+  categoryFilter.value = 'all'
+}
+
+function selectTransactionView(type, category = 'all') {
+  const active = typeFilter.value === type && categoryFilter.value === category && !searchBox.value.trim()
+  resetTransactionFilters()
+  if (!active) {
+    typeFilter.value = type
+    categoryFilter.value = category
+  }
+  render()
+  if (location.hash !== '#transactions') location.hash = 'transactions'
+  else el('transactions').scrollIntoView()
+  el('transactions-heading').focus({ preventScroll: true })
+}
+
+function updateNavigation() {
+  const active = location.hash === '#transactions' ? '#transactions' : '#overview'
+  for (const link of document.querySelectorAll('.rail nav a')) {
+    if (link.hash === active) link.setAttribute('aria-current', 'location')
+    else link.removeAttribute('aria-current')
+  }
+}
+
 function buildSpending(records, total) {
   const holder = el('spending')
+  el('spending-instruction').hidden = !total
   holder.replaceChildren()
   if (!total) {
     const empty = document.createElement('p')
@@ -92,9 +136,13 @@ function buildSpending(records, total) {
   const sums = new Map()
   for (const item of records) sums.set(item.category, (sums.get(item.category) ?? 0) + item.cents)
   for (const [category, cents] of [...sums].sort((a, b) => b[1] - a[1])) {
-    const row = document.createElement('div')
+    const row = document.createElement('button')
+    row.type = 'button'
     row.className = 'spend-row'
-    const heading = document.createElement('div')
+    row.setAttribute('aria-label', category + ' spending, ' + amount(cents))
+    row.setAttribute('aria-pressed', String(typeFilter.value === 'expense' && categoryFilter.value === category && !searchBox.value.trim()))
+    row.addEventListener('click', () => selectTransactionView('expense', category))
+    const heading = document.createElement('span')
     heading.className = 'spend-top'
     const name = document.createElement('span')
     const value = document.createElement('strong')
@@ -104,7 +152,7 @@ function buildSpending(records, total) {
     meter.min = 0
     meter.max = total
     meter.value = cents
-    meter.setAttribute('aria-label', category + ' share of spending')
+    meter.setAttribute('aria-hidden', 'true')
     heading.append(name, value)
     row.append(heading, meter)
     holder.append(row)
@@ -131,17 +179,24 @@ function render() {
   el('expense-count').textContent = recordCount(expenses.length)
   buildSpending(expenses, spent)
 
-  const filter = el('filter').value
-  const query = el('search').value.trim().toLowerCase()
+  const type = typeFilter.value
+  const categoryFilterValue = categoryFilter.value
+  const query = searchBox.value.trim().toLowerCase()
+  const filtered = type !== 'all' || categoryFilterValue !== 'all' || Boolean(query)
+  el('clear-filters').hidden = !filtered
+  for (const button of document.querySelectorAll('.view-type')) {
+    button.setAttribute('aria-pressed', String(type === button.dataset.type && categoryFilterValue === 'all' && !query))
+  }
   const visible = monthRecords.filter((item) =>
-    (filter === 'all' || filter === item.kind) &&
+    (type === 'all' || type === item.kind) &&
+    (categoryFilterValue === 'all' || categoryFilterValue === item.category) &&
     [item.description, item.category, item.source].join(' ').toLowerCase().includes(query))
     .sort((a, b) => b.date.localeCompare(a.date))
 
   el('transaction-count').textContent = recordCount(visible.length) + (demo ? ' · sample data' : '')
   el('ledger-scroll').hidden = visible.length === 0
   el('empty').hidden = visible.length > 0
-  el('empty').textContent = 'No transactions match this view.'
+  el('empty').textContent = filtered ? 'No matching transactions. Clear the filters to see more.' : 'No transactions in this period.'
   const rows = document.createDocumentFragment()
   for (const item of visible) {
     const row = document.createElement('tr')
@@ -152,7 +207,15 @@ function render() {
     const subtitle = document.createElement('div')
     subtitle.className = 'tx-type'
     subtitle.textContent = item.source + ' · ' + item.kind
-    description.append(title, subtitle)
+    const label = document.createElement('div')
+    label.className = 'transaction-name'
+    const badge = document.createElement('span')
+    badge.className = 'transaction-icon'
+    const details = document.createElement('div')
+    badge.append(svgIcon(transactionIcons[item.kind] ?? 'list'))
+    details.append(title, subtitle)
+    label.append(badge, details)
+    description.append(label)
 
     const date = row.insertCell()
     date.className = 'table-date'
@@ -171,8 +234,9 @@ function render() {
     if (!demo) {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'text-button'
-      button.textContent = 'Edit'
+      button.className = 'edit-transaction'
+      button.append(svgIcon('edit'))
+      button.title = 'Edit transaction'
       button.setAttribute('aria-label', 'Edit ' + item.description)
       button.addEventListener('click', () => openRecord({ item }))
       action.append(button)
@@ -219,6 +283,13 @@ function updateCategorySuggestion() {
   hint.hidden = !saved && category === 'Other'
 }
 
+function setReceiptExpanded(expanded) {
+  const button = el('receipt-size')
+  el('receipt-preview').classList.toggle('expanded', expanded)
+  button.setAttribute('aria-expanded', String(expanded))
+  button.querySelector('span').textContent = expanded ? 'Shrink receipt' : 'Enlarge receipt'
+}
+
 function openRecord({ item, scan, file, sample = false } = {}) {
   edit = item ?? null
   categoryEdited = Boolean(item)
@@ -243,6 +314,8 @@ function openRecord({ item, scan, file, sample = false } = {}) {
   updateCategorySuggestion()
   updateReceiptReview()
   recordFeedback('')
+  setReceiptExpanded(false)
+  recordDialog.classList.toggle('receipt-open', Boolean(file))
   el('receipt-preview').hidden = !file
   if (file) {
     screenshotUrl = URL.createObjectURL(file)
@@ -250,6 +323,10 @@ function openRecord({ item, scan, file, sample = false } = {}) {
   }
   recordDialog.showModal()
 }
+
+el('receipt-size').addEventListener('click', (event) => {
+  setReceiptExpanded(event.currentTarget.getAttribute('aria-expanded') !== 'true')
+})
 
 recordDialog.addEventListener('close', () => {
   if (screenshotUrl) URL.revokeObjectURL(screenshotUrl)
@@ -299,8 +376,7 @@ recordForm.addEventListener('submit', (event) => {
   }, edit ? 'Transaction updated.' : 'Transaction saved.')) {
     const select = el('period')
     if (select.value !== 'all') select.value = date.slice(0, 7)
-    el('filter').value = 'all'
-    el('search').value = ''
+    resetTransactionFilters()
     render()
     recordDialog.close()
   } else recordFeedback('Could not save this transaction. Check browser storage and try again.')
@@ -344,6 +420,9 @@ async function scanReceipt(file, sample = false) {
     return
   }
 
+  const scanProgress = el('scan-progress')
+  scanProgress.hidden = false
+  scanProgress.removeAttribute('value')
   scanning = true
   scanButton.disabled = sampleButton.disabled = true
   status.textContent = 'Preparing the screenshot…'
@@ -369,6 +448,7 @@ async function scanReceipt(file, sample = false) {
       logger: ({ status: phase, progress }) => {
         if (phase === 'recognizing text') {
           const message = secondPass ? 'Checking another layout… ' : 'Reading screenshot… '
+          scanProgress.value = Math.round(progress * 100)
           status.textContent = message + Math.round(progress * 100) + '%'
         }
       },
@@ -379,6 +459,7 @@ async function scanReceipt(file, sample = false) {
     if (!scan.foreignCurrency && receiptFields.some((field) => !scan[field])) {
       secondPass = true
       status.textContent = 'Checking another layout…'
+      scanProgress.removeAttribute('value')
       try {
         const alternative = await readScatteredText(worker, canvas)
         hasText ||= Boolean(alternative.data.text.trim())
@@ -394,6 +475,7 @@ async function scanReceipt(file, sample = false) {
     try { await worker?.terminate() } catch { /* A failed worker is already unusable. */ }
     scanning = false
     scanButton.disabled = sampleButton.disabled = false
+    scanProgress.hidden = true
     if (!recordDialog.open && !importDialog.open) openRecord({ scan, file, sample })
   }
 }
@@ -493,6 +575,7 @@ importForm.addEventListener('submit', (event) => {
   }, 'CSV imported. Choose All dates to see transactions across months.')
   if (saved) {
     el('period').value = 'all'
+    resetTransactionFilters()
     render()
     importDialog.close()
     el('transactions-heading').focus()
@@ -500,6 +583,7 @@ importForm.addEventListener('submit', (event) => {
 })
 
 fields.category.replaceChildren(...categories.map((category) => new Option(category, category)))
+categoryFilter.replaceChildren(new Option('All categories', 'all'), ...categories.map((category) => new Option(category, category)))
 function receiptIsRedacted() {
   if (el('receipt-safe').checked) return true
   el('scan-status').textContent = 'Cover personal and account details, then tick the box before scanning.'
@@ -549,7 +633,17 @@ el('csv-template').addEventListener('click', () => saveCsv(
 ))
 el('export-ledger').addEventListener('click', () => saveCsv(exportStatement(ledger), 'money-ledger.csv'))
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close())
-for (const id of ['period', 'search', 'filter']) el(id).addEventListener('input', render)
+for (const control of [el('period'), searchBox, typeFilter, categoryFilter]) control.addEventListener('input', render)
+for (const button of document.querySelectorAll('.view-type')) {
+  button.addEventListener('click', () => selectTransactionView(button.dataset.type))
+}
+el('clear-filters').addEventListener('click', () => {
+  resetTransactionFilters()
+  render()
+  searchBox.focus()
+})
+window.addEventListener('hashchange', updateNavigation)
+updateNavigation()
 window.addEventListener('storage', (event) => {
   if (event.key !== null && event.key !== storageKey) return
   try {
