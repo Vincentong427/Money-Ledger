@@ -46,6 +46,7 @@
         <a href="#overview" aria-current="location"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-overview"></use></svg> Overview</a>
         <a href="#transactions"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Transactions</a>
         <button id="nav-import" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"></use></svg> Import CSV</button>
+        <button id="nav-categories" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-list"></use></svg> Categories</button>
       </nav>
       <button id="nav-account" type="button" class="account-entry" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-user"></use></svg> Sign in to sync</button>
       <div class="account" id="account-box" hidden>
@@ -232,6 +233,22 @@
         <button type="button" class="text-button" id="account-toggle">Create account instead</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="category-dialog" aria-labelledby="category-title">
+    <div class="dialog-heading"><h2 id="category-title">Categories</h2><button type="button" class="close" data-close aria-label="Close category settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-x"></use></svg></button></div>
+    <p>Personal categories appear in the type-ahead and filters alongside the built-ins. Categories used by saved transactions cannot be removed.</p>
+    <form id="category-form">
+      <div class="fields">
+        <label class="wide">New category<input name="name" maxlength="24" placeholder="For example Education or Pets" aria-describedby="category-help" required><span id="category-help">Up to 24 characters. Duplicates of existing categories are ignored.</span></label>
+      </div>
+      <p class="form-message" id="category-feedback" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>Close</button>
+        <button type="submit" class="primary" id="category-add">Add category</button>
+      </div>
+    </form>
+    <fieldset class="import-list"><legend>Your categories</legend><div id="category-list"></div></fieldset>
   </dialog>
 </body>
 </html>

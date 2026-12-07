@@ -5,6 +5,7 @@ import {
 import { redactLedgerDescription } from './privacy.js'
 import { firebaseEnabled } from './firebase-config.js'
 import { signIn, signUp, signOutAccount, syncNow, watchAccount } from './cloud.js'
+import { addCategory, allCategories, categoryInUse, normalizeCategoryName, readCustomCategories, removeCustomCategory } from './categories.js'
 
 const el = (id) => document.getElementById(id)
 const storageKey = 'ringgit-ledger.transactions.v1'
@@ -655,6 +656,90 @@ importForm.addEventListener('submit', (event) => {
     importDialog.close()
     el('transactions-heading').focus()
   } else el('import-status').textContent = 'Could not save the imported transactions.'
+})
+
+// ---- Category management -----------------------------------------------
+const categoryDialog = el('category-dialog')
+const categoryForm = el('category-form')
+
+function currentCategories() {
+  return allCategories(localStorage)
+}
+
+function refreshCategorySelects() {
+  const list = currentCategories()
+  const keepRecord = fields.category.value
+  const keepFilter = categoryFilter.value
+  fields.category.replaceChildren(...list.map((category) => new Option(category, category)))
+  categoryFilter.replaceChildren(new Option('All categories', 'all'), ...list.map((category) => new Option(category, category)))
+  fields.category.value = list.includes(keepRecord) ? keepRecord : 'Other'
+  categoryFilter.value = list.includes(keepFilter) ? keepFilter : 'all'
+  updateSelectIcon(categoryFilter)
+  updateSelectIcon(fields.category)
+}
+
+function buildCategoryList() {
+  const custom = readCustomCategories(localStorage)
+  const holder = el('category-list')
+  holder.replaceChildren()
+  if (custom.length === 0) {
+    const empty = document.createElement('p')
+    empty.className = 'empty'
+    empty.textContent = 'No personal categories yet. Add one above.'
+    holder.append(empty)
+    return
+  }
+  for (const name of custom) {
+    const row = document.createElement('div')
+    row.className = 'import-row'
+    const label = document.createElement('span')
+    label.textContent = name
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'danger'
+    button.textContent = 'Remove'
+    button.setAttribute('aria-label', 'Remove ' + name)
+    button.disabled = categoryInUse(ledger, name)
+    button.addEventListener('click', () => {
+      const result = removeCustomCategory(localStorage, name)
+      if (!result.ok) {
+        categoryFeedback(result.reason)
+        return
+      }
+      refreshCategorySelects()
+      buildCategoryList()
+      render()
+    })
+    row.append(label, button)
+    holder.append(row)
+  }
+}
+
+function categoryFeedback(message) {
+  const feedback = el('category-feedback')
+  feedback.textContent = message
+  feedback.hidden = message.length === 0
+}
+
+el('nav-categories').addEventListener('click', () => {
+  categoryFeedback('')
+  categoryForm.elements.name.value = ''
+  buildCategoryList()
+  categoryDialog.showModal()
+  categoryForm.elements.name.focus()
+})
+
+categoryForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const result = addCategory(localStorage, categoryForm.elements.name.value)
+  if (!result.ok) {
+    categoryFeedback(result.reason)
+    return
+  }
+  categoryForm.elements.name.value = ''
+  categoryFeedback('')
+  refreshCategorySelects()
+  buildCategoryList()
 })
 
 fields.category.replaceChildren(...categories.map((category) => new Option(category, category)))
