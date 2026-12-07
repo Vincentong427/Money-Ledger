@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en-MY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Scan receipts and keep track of your income and expenses in ringgit.">
+  <title>Ringgit Ledger</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./vendor/papaparse.js"></script>
+  <script defer src="./ocr/tesseract.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="rail">
+      <a class="brand" href="#overview"><span class="mark" aria-hidden="true">RM</span> Ringgit Ledger</a>
+      <nav aria-label="Workspace">
+        <a href="#overview">Overview</a>
+        <a href="#transactions">Transactions</a>
+        <button id="nav-import" type="button">Import CSV</button>
+      </nav>
+      <p class="privacy"><span class="privacy-dot" aria-hidden="true"></span> Stored in this browser</p>
+    </aside>
+    <main id="overview">
+      <header class="page-heading">
+        <div>
+          <h1>Overview</h1>
+          <p>Track income and expenses, one receipt at a time.</p>
+        </div>
+        <label class="period">Period
+          <select id="period" aria-label="Reporting period"></select>
+        </label>
+      </header>
+
+      <div id="demo-banner" class="banner">
+        <strong>Sample data</strong> Add a real transaction to start your ledger.
+      </div>
+      <p id="notice" role="status" class="app-notice" hidden></p>
+
+      <section class="summary" aria-label="Period totals">
+        <article class="balance">
+          <h2>Net cash flow</h2>
+          <p class="metric" id="balance">RM 0.00</p>
+          <p class="subtle">Income minus expenses</p>
+        </article>
+        <article>
+          <h2>Income</h2>
+          <p class="metric" id="income">RM 0.00</p>
+          <p class="subtle" id="income-count"></p>
+        </article>
+        <article>
+          <h2>Expenses</h2>
+          <p class="metric" id="expense">RM 0.00</p>
+          <p class="subtle" id="expense-count"></p>
+        </article>
+      </section>
+
+      <div class="tools-grid">
+        <section class="panel receipt-panel" aria-labelledby="receipt-heading">
+          <h2 id="receipt-heading">Scan a receipt</h2>
+          <button id="pick-receipt" type="button" class="drop-area">
+            <span class="receipt-icon" aria-hidden="true"></span>
+            <strong>Choose or drop a screenshot</strong>
+            <span>PNG, JPEG or WebP · up to 16 MB</span>
+          </button>
+          <input id="receipt-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <div class="receipt-actions">
+            <p id="scan-status" role="status">Your screenshot is read on this device.</p>
+            <button id="scan-sample" type="button" class="text-button">Try a sample receipt</button>
+          </div>
+        </section>
+
+        <section class="panel spending-panel" aria-labelledby="spending-heading">
+          <h2 id="spending-heading">Spending by category</h2>
+          <div id="spending"></div>
+        </section>
+      </div>
+
+      <section id="transactions" class="panel transactions" aria-labelledby="transactions-heading">
+        <header class="section-heading">
+          <div>
+            <h2 id="transactions-heading" tabindex="-1">Transactions</h2>
+            <p id="transaction-count"></p>
+          </div>
+          <div class="actions">
+            <button id="export-ledger" type="button" class="secondary">Export CSV</button>
+            <button id="new-record" type="button" class="primary">Add transaction</button>
+          </div>
+        </header>
+        <div class="table-options">
+          <label class="search-label"><span class="sr-only">Search transactions</span><input id="search" type="search" placeholder="Search transactions"></label>
+          <label><span class="sr-only">Transaction type</span><select id="filter">
+            <option value="all">All types</option><option value="expense">Expenses</option><option value="income">Income</option><option value="transfer">Transfers</option>
+          </select></label>
+        </div>
+        <div class="table-scroll" id="ledger-scroll">
+          <table>
+            <thead><tr>
+              <th scope="col">Transaction</th><th scope="col">Date</th><th scope="col" class="category-column">Category</th>
+              <th scope="col" class="money">Amount</th><th scope="col"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody id="ledger"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="empty" hidden></p>
+      </section>
+      <footer>Own-account transfers and wallet top-ups are excluded from income and expenses.</footer>
+    </main>
+  </div>
+
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <div class="dialog-heading"><h2 id="record-title">Add transaction</h2><button type="button" class="close" data-close aria-label="Close transaction form">×</button></div>
+    <p id="record-hint"></p>
+    <div id="receipt-preview" hidden>
+      <img id="receipt-image" alt="The screenshot you selected">
+      <details><summary>Text found in screenshot</summary><pre id="raw-text"></pre></details>
+    </div>
+    <form id="record-form">
+      <div class="fields">
+        <label class="wide">Description<input name="description" maxlength="100" placeholder="Merchant or payment description" required></label>
+        <label>Amount (MYR)<input name="amount" inputmode="decimal" placeholder="0.00" required></label>
+        <label>Transaction date<input name="date" type="date" required></label>
+        <label>Type<select name="kind" required>
+          <option value="" disabled>Choose a type</option>
+          <option value="expense">Expense</option><option value="income">Income</option><option value="transfer">Transfer between own accounts</option>
+        </select></label>
+        <label>Category<select name="category" required></select></label>
+      </div>
+      <p class="form-message" id="record-feedback" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="remove-record" type="button" class="danger" hidden>Delete transaction</button>
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button type="submit" class="primary" id="record-save">Save transaction</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="dialog-heading"><h2 id="import-title">Import a CSV statement</h2><button type="button" class="close" data-close aria-label="Close CSV import">×</button></div>
+    <p>Use Date, Description and Amount columns, or separate Debit and Credit columns. Add a Type column to mark transfers.</p>
+    <div class="actions file-actions">
+      <button id="choose-csv" type="button" class="secondary">Choose CSV</button>
+      <button id="csv-template" type="button" class="text-button">Download template</button>
+    </div>
+    <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+    <p id="import-status" class="form-message" role="status">For signed amounts, a minus sign means expense and a positive amount means income.</p>
+    <form id="import-form" hidden>
+      <fieldset class="import-list"><legend>Choose transactions to add</legend><div id="import-preview"></div></fieldset>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-close>Cancel</button>
+        <button type="submit" class="primary" id="import-save">Import selected</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

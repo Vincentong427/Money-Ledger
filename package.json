@@ -1,0 +1,17 @@
+{
+  "name": "receipt-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/msa": "1.0.0",
+    "papaparse": "5.5.3",
+    "tesseract.js": "7.0.0"
+  }
+}

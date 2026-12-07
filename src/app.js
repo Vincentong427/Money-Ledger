@@ -1,0 +1,480 @@
+import {
+  categories, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
+  readReceipt, readStatement, similarTransaction,
+} from './model.js'
+
+const el = (id) => document.getElementById(id)
+const storageKey = 'ringgit-ledger.transactions.v1'
+const currency = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR' })
+const dates = new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeZone: 'UTC' })
+const monthNames = new Intl.DateTimeFormat('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const today = malaysiaDate()
+const currentMonth = today.slice(0, 7)
+const previewRecords = [
+  ['Monthly salary', 365000, 'income', 'Salary', 'Bank', '01'],
+  ['Kopi & breakfast', 1450, 'expense', 'Food & drink', 'TNG', '06'],
+  ['Weekend groceries', 9670, 'expense', 'Groceries', 'TNG', '05'],
+  ['Internet bill', 12900, 'expense', 'Bills', 'Bank', '04'],
+  ['Petrol', 7500, 'expense', 'Transport', 'TNG', '03'],
+  ['Lunch with friends', 3840, 'expense', 'Food & drink', 'TNG', '02'],
+].map(([description, cents, kind, category, source, day], index) => ({
+  id: 'sample-' + index, description, cents, kind, category, source, date: currentMonth + '-' + day,
+}))
+
+const recordDialog = el('record-dialog')
+const recordForm = el('record-form')
+const fields = recordForm.elements
+const importDialog = el('import-dialog')
+const importForm = el('import-form')
+const addButton = el('new-record')
+const scanButton = el('pick-receipt')
+const sampleButton = el('scan-sample')
+const receiptInput = el('receipt-file')
+const amount = (cents) => currency.format(cents / 100)
+let ledger = []
+let edit = null
+let staged = null
+let duplicateApproved = false
+let deleteConfirmed = false
+let screenshotUrl
+let scanning = false
+let importing = false
+let importRows = []
+
+function readLedger() {
+  const saved = localStorage.getItem(storageKey)
+  const list = saved === null ? [] : JSON.parse(saved)
+  if (!Array.isArray(list)) throw new Error('Invalid stored ledger')
+  return list
+}
+
+function storeLedger(change, message) {
+  try {
+    const next = change(readLedger())
+    localStorage.setItem(storageKey, JSON.stringify(next))
+    ledger = next
+    render()
+    const status = el('notice')
+    status.textContent = message
+    status.hidden = false
+    return true
+  } catch {
+    return false
+  }
+}
+
+function recordCount(count) {
+  return count + (count === 1 ? ' transaction' : ' transactions')
+}
+
+function updatePeriods(records) {
+  const select = el('period')
+  const selection = select.value || currentMonth
+  const months = [...new Set([currentMonth, ...records.map((item) => item.date.slice(0, 7))])].sort().reverse()
+  select.replaceChildren(...months.map((month) => new Option(monthNames.format(new Date(month + '-01')), month)),
+    new Option('All dates', 'all'))
+  select.value = months.includes(selection) || selection === 'all' ? selection : currentMonth
+}
+
+function buildSpending(records, total) {
+  const holder = el('spending')
+  holder.replaceChildren()
+  if (!total) {
+    const empty = document.createElement('p')
+    empty.className = 'empty'
+    empty.textContent = 'No expenses in this period.'
+    holder.append(empty)
+    return
+  }
+
+  const sums = new Map()
+  for (const item of records) sums.set(item.category, (sums.get(item.category) ?? 0) + item.cents)
+  for (const [category, cents] of [...sums].sort((a, b) => b[1] - a[1])) {
+    const row = document.createElement('div')
+    row.className = 'spend-row'
+    const heading = document.createElement('div')
+    heading.className = 'spend-top'
+    const name = document.createElement('span')
+    const value = document.createElement('strong')
+    name.textContent = category
+    value.textContent = amount(cents)
+    const meter = document.createElement('meter')
+    meter.min = 0
+    meter.max = total
+    meter.value = cents
+    meter.setAttribute('aria-label', category + ' share of spending')
+    heading.append(name, value)
+    row.append(heading, meter)
+    holder.append(row)
+  }
+}
+
+function render() {
+  const demo = ledger.length === 0
+  const records = demo ? previewRecords : ledger
+  el('demo-banner').hidden = !demo
+  el('export-ledger').disabled = demo
+  updatePeriods(records)
+  const period = el('period').value
+  const monthRecords = records.filter((item) => period === 'all' || item.date.startsWith(period))
+  const income = monthRecords.filter((item) => item.kind === 'income')
+  const expenses = monthRecords.filter((item) => item.kind === 'expense')
+  const add = (items) => items.reduce((total, item) => total + item.cents, 0)
+  const earned = add(income)
+  const spent = add(expenses)
+  el('balance').textContent = amount(earned - spent)
+  el('income').textContent = amount(earned)
+  el('expense').textContent = amount(spent)
+  el('income-count').textContent = recordCount(income.length)
+  el('expense-count').textContent = recordCount(expenses.length)
+  buildSpending(expenses, spent)
+
+  const filter = el('filter').value
+  const query = el('search').value.trim().toLowerCase()
+  const visible = monthRecords.filter((item) =>
+    (filter === 'all' || filter === item.kind) &&
+    [item.description, item.category, item.source].join(' ').toLowerCase().includes(query))
+    .sort((a, b) => b.date.localeCompare(a.date))
+
+  el('transaction-count').textContent = recordCount(visible.length) + (demo ? ' · sample data' : '')
+  el('ledger-scroll').hidden = visible.length === 0
+  el('empty').hidden = visible.length > 0
+  el('empty').textContent = 'No transactions match this view.'
+  const rows = document.createDocumentFragment()
+  for (const item of visible) {
+    const row = document.createElement('tr')
+    const description = row.insertCell()
+    const title = document.createElement('div')
+    title.className = 'tx-name'
+    title.textContent = item.description
+    const subtitle = document.createElement('div')
+    subtitle.className = 'tx-type'
+    subtitle.textContent = item.source + ' · ' + item.kind
+    description.append(title, subtitle)
+
+    const date = row.insertCell()
+    date.className = 'table-date'
+    date.textContent = dates.format(new Date(item.date))
+    const category = row.insertCell()
+    category.className = 'table-category'
+    category.textContent = item.category
+
+    const total = row.insertCell()
+    total.className = 'money ' + item.kind
+    total.textContent = item.kind === 'income' ? '+' + amount(item.cents)
+      : amount(item.kind === 'expense' ? -item.cents : item.cents)
+
+    const action = row.insertCell()
+    action.className = 'tx-action'
+    if (!demo) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'text-button'
+      button.textContent = 'Edit'
+      button.setAttribute('aria-label', 'Edit ' + item.description)
+      button.addEventListener('click', () => openRecord({ item }))
+      action.append(button)
+    }
+    rows.append(row)
+  }
+  el('ledger').replaceChildren(rows)
+}
+
+function recordFeedback(message) {
+  const feedback = el('record-feedback')
+  feedback.textContent = message
+  feedback.hidden = message.length === 0
+}
+
+function openRecord({ item, scan, file, text = '', sample = false } = {}) {
+  edit = item ?? null
+  staged = scan ? { source: scan.source, sample } : null
+  duplicateApproved = false
+  deleteConfirmed = false
+  el('record-save').textContent = 'Save transaction'
+  el('record-save').disabled = sample
+  el('remove-record').hidden = !item
+  el('remove-record').textContent = 'Delete transaction'
+  el('record-title').textContent = item ? 'Edit transaction' : file ? 'Review receipt' : 'Add transaction'
+  let guidance = file ? 'Check the description, amount, date and type before saving.' : 'Choose Transfer for wallet top-ups and payments between your own accounts.'
+  if (scan?.pending) guidance = 'The receipt may be pending or unsuccessful. Confirm it was completed before saving.'
+  if (scan?.foreignCurrency) guidance = 'This receipt may use another currency. Enter only its confirmed MYR amount.'
+  if (sample) guidance = 'Fictional receipt. Check the extracted fields here, then scan your own receipt to save a transaction.'
+  el('record-hint').textContent = guidance
+  fields.description.value = item?.description ?? scan?.description ?? ''
+  fields.amount.value = item ? (item.cents / 100).toFixed(2) : scan?.amount ?? ''
+  fields.date.value = item?.date ?? scan?.date ?? (file ? '' : today)
+  fields.kind.value = item?.kind ?? scan?.kind ?? 'expense'
+  fields.category.value = item?.category ?? scan?.category ?? 'Other'
+  recordFeedback('')
+  el('receipt-preview').hidden = !file
+  if (file) {
+    screenshotUrl = URL.createObjectURL(file)
+    el('receipt-image').src = screenshotUrl
+    el('raw-text').textContent = text || 'No text could be read. You can fill in the details yourself.'
+  }
+  recordDialog.showModal()
+}
+
+recordDialog.addEventListener('close', () => {
+  if (screenshotUrl) URL.revokeObjectURL(screenshotUrl)
+  screenshotUrl = undefined
+  el('receipt-image').removeAttribute('src')
+  el('raw-text').textContent = ''
+  el('receipt-preview').querySelector('details').open = false
+})
+
+recordForm.addEventListener('input', () => {
+  if (!duplicateApproved) return
+  duplicateApproved = false
+  el('record-save').textContent = 'Save transaction'
+  recordFeedback('')
+})
+
+recordForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  if (staged?.sample) return
+  const description = fields.description.value.trim()
+  const cents = parseMoney(fields.amount.value)
+  const date = parseDate(fields.date.value)
+  const kind = fields.kind.value
+  if (!description || cents === null || cents <= 0 || !date || !kinds.includes(kind)) {
+    recordFeedback('Enter a description, a valid date, an amount greater than zero, and a transaction type.')
+    return
+  }
+  const entry = {
+    id: edit?.id ?? crypto.randomUUID(), description, cents, date, kind,
+    source: edit?.source ?? staged?.source ?? 'Manual', category: fields.category.value,
+  }
+  let latest
+  try { latest = readLedger() } catch {
+    recordFeedback('The browser could not read your ledger. Your entry is still open.')
+    return
+  }
+  if (!duplicateApproved && latest.some((item) => item.id !== entry.id && similarTransaction(item, entry))) {
+    duplicateApproved = true
+    el('record-save').textContent = 'Save anyway'
+    recordFeedback('A matching transaction already exists. Save anyway if this is a separate payment.')
+    return
+  }
+  if (storeLedger((items) => {
+    if (edit && !items.some((item) => item.id === edit.id)) throw new Error('Edited record was removed')
+    return edit ? items.map((item) => item.id === edit.id ? entry : item) : [entry, ...items]
+  }, edit ? 'Transaction updated.' : 'Transaction saved.')) {
+    const select = el('period')
+    if (select.value !== 'all') select.value = date.slice(0, 7)
+    el('filter').value = 'all'
+    el('search').value = ''
+    render()
+    recordDialog.close()
+  } else recordFeedback('Could not save this transaction. Check browser storage and try again.')
+})
+
+el('remove-record').addEventListener('click', () => {
+  if (!edit) return
+  if (!deleteConfirmed) {
+    deleteConfirmed = true
+    el('remove-record').textContent = 'Confirm deletion'
+    recordFeedback('Confirm deletion to remove this transaction from your ledger.')
+    return
+  }
+  if (storeLedger((items) => items.filter((item) => item.id !== edit.id), 'Transaction deleted.')) {
+    recordDialog.close()
+    el('transactions-heading').focus()
+  } else recordFeedback('Could not remove the transaction.')
+})
+
+async function scanReceipt(file, sample = false) {
+  if (!file || scanning || recordDialog.open) return
+  const status = el('scan-status')
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 16 * 1024 * 1024) {
+    status.textContent = 'Choose a PNG, JPEG or WebP file under 16 MB.'
+    return
+  }
+
+  scanning = true
+  scanButton.disabled = sampleButton.disabled = true
+  status.textContent = 'Preparing the screenshot…'
+  let text = ''
+  let worker
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 2500 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+
+    const asset = (path) => new URL('./ocr/' + path, document.baseURI).href
+    worker = await globalThis.Tesseract.createWorker('eng+msa', 1, {
+      workerPath: asset('worker.min.js'), corePath: asset(''), langPath: asset(''),
+      workerBlobURL: false,
+      logger: ({ status: phase, progress }) => {
+        if (phase === 'recognizing text') status.textContent = 'Reading screenshot… ' + Math.round(progress * 100) + '%'
+      },
+    })
+    const result = await worker.recognize(canvas)
+    text = result.data.text.trim()
+    status.textContent = text ? 'Screenshot read. Review the extracted details.' : 'No text found. Enter the details yourself.'
+  } catch {
+    status.textContent = 'Could not read this screenshot. You can enter the details yourself.'
+  } finally {
+    try { await worker?.terminate() } catch { /* A failed worker is already unusable. */ }
+    scanning = false
+    scanButton.disabled = sampleButton.disabled = false
+    if (!recordDialog.open && !importDialog.open) openRecord({ scan: readReceipt(text), file, text, sample })
+  }
+}
+
+function exampleReceipt() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 760
+  canvas.height = 580
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#182c39'
+  ctx.font = '700 36px Arial'
+  ctx.fillText('TNG eWallet sample', 62, 79)
+  ctx.font = '31px Arial'
+  const lines = ['Payment successful', 'Total paid: RM 24.50', 'Merchant: Kopi Contoh', 'Date: ' + today, 'Status: Completed', 'Fictional example']
+  lines.forEach((line, index) => ctx.fillText(line, 62, 151 + index * 62))
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(new File([blob], 'sample-receipt.png', { type: 'image/png' }))))
+}
+
+function saveCsv(csv, filename) {
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1_000)
+}
+
+function showImport() {
+  importRows = []
+  importForm.hidden = true
+  el('import-status').textContent = 'For signed amounts, a minus sign means expense and a positive amount means income.'
+  el('import-preview').replaceChildren()
+  importDialog.showModal()
+}
+
+async function reviewCSV(file) {
+  if (importing || !file) return
+  const status = el('import-status')
+  if (file.size > 2 * 1024 * 1024) {
+    status.textContent = 'Choose a CSV file smaller than 2 MB.'
+    return
+  }
+  importing = true
+  importForm.hidden = true
+  try {
+    const { records, skipped } = readStatement(await file.text())
+    if (records.length > 2_000) throw new Error('Import up to 2,000 rows at a time.')
+    const current = readLedger()
+    importRows = []
+    const list = document.createDocumentFragment()
+    for (const [index, item] of records.entries()) {
+      const exact = current.some((saved) => saved.id === item.id) || importRows.some((row) => row.item.id === item.id)
+      const similar = !exact && (current.some((saved) => similarTransaction(item, saved)) ||
+        importRows.some((row) => similarTransaction(item, row.item)))
+      const label = document.createElement('label')
+      label.className = 'import-row'
+      const check = document.createElement('input')
+      check.type = 'checkbox'
+      check.name = 'import-row'
+      check.value = String(index)
+      check.checked = !exact && !similar
+      check.disabled = exact
+      const content = document.createElement('span')
+      const detail = document.createElement('small')
+      content.textContent = item.description
+      detail.textContent = [item.date, item.kind, amount(item.cents), exact ? 'Already present' : similar ? 'Possible duplicate' : '']
+        .filter(Boolean).join(' · ')
+      content.append(detail)
+      label.append(check, content)
+      list.append(label)
+      importRows.push({ item, check })
+    }
+    if (!importDialog.open) return
+    el('import-preview').replaceChildren(list)
+    status.textContent = recordCount(records.length) + ' ready for review.' + (skipped ? ' ' + skipped + ' invalid rows skipped.' : '')
+    importForm.hidden = records.length === 0
+  } catch (error) {
+    status.textContent = error.message || 'Could not read this CSV file.'
+  } finally {
+    importing = false
+  }
+}
+
+importForm.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const selected = importRows.filter(({ check }) => check.checked && !check.disabled).map(({ item }) => item)
+  if (!selected.length) {
+    el('import-status').textContent = 'Choose at least one transaction to import.'
+    return
+  }
+  const saved = storeLedger((items) => {
+    const ids = new Set(items.map((item) => item.id))
+    return [...selected.filter((item) => !ids.has(item.id)), ...items]
+  }, 'CSV imported. Choose All dates to see transactions across months.')
+  if (saved) {
+    el('period').value = 'all'
+    render()
+    importDialog.close()
+    el('transactions-heading').focus()
+  } else el('import-status').textContent = 'Could not save the imported transactions.'
+})
+
+fields.category.replaceChildren(...categories.map((category) => new Option(category, category)))
+scanButton.addEventListener('click', () => receiptInput.click())
+receiptInput.addEventListener('change', () => {
+  void scanReceipt(receiptInput.files[0])
+  receiptInput.value = ''
+})
+sampleButton.addEventListener('click', async () => scanReceipt(await exampleReceipt(), true))
+scanButton.addEventListener('dragover', (event) => {
+  event.preventDefault()
+  scanButton.classList.add('drag')
+})
+scanButton.addEventListener('dragleave', () => scanButton.classList.remove('drag'))
+scanButton.addEventListener('drop', (event) => {
+  event.preventDefault()
+  scanButton.classList.remove('drag')
+  void scanReceipt(event.dataTransfer.files[0])
+})
+addButton.addEventListener('click', () => openRecord())
+el('nav-import').addEventListener('click', showImport)
+el('choose-csv').addEventListener('click', () => el('csv-file').click())
+el('csv-file').addEventListener('change', (event) => {
+  void reviewCSV(event.target.files[0])
+  event.target.value = ''
+})
+el('csv-template').addEventListener('click', () => saveCsv(
+  'Date,Description,Amount,Type,Category\n' + today + ',Example receipt,24.50,expense,Food & drink\n',
+  'ringgit-ledger-template.csv',
+))
+el('export-ledger').addEventListener('click', () => saveCsv(exportStatement(ledger), 'ringgit-ledger.csv'))
+for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => button.closest('dialog').close())
+for (const id of ['period', 'search', 'filter']) el(id).addEventListener('input', render)
+window.addEventListener('storage', (event) => {
+  if (event.key !== null && event.key !== storageKey) return
+  try {
+    ledger = readLedger()
+    render()
+  } catch {
+    el('notice').textContent = 'Your browser could not refresh the ledger.'
+    el('notice').hidden = false
+  }
+})
+try {
+  ledger = readLedger()
+} catch {
+  el('notice').textContent = 'Browser storage could not be opened. Use a browser profile with storage enabled to save transactions.'
+  el('notice').hidden = false
+}
+render()
