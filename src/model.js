@@ -11,12 +11,20 @@ const months = [
   'nov november', 'dec dis december disember',
 ].map((month) => month.split(' '))
 
+function plainMinus(text) {
+  return text.replace(/[\u2212\u2013\u2014]/g, '-')
+}
+
+const amountDigits = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)`
+const moneyValue = new RegExp(String.raw`^([+-]?)\s*(?:(?:MYR|RM)\s*([+-]?)\s*)?(${amountDigits})(?:\.(\d{1,2}))?$`, 'i')
+
 export function parseMoney(value) {
-  const text = String(value ?? '').trim().replace(/^(?:MYR|RM)\s*/i, '')
-  const amount = /^([+-]?)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(text)
-  if (!amount) return null
-  const cents = Number(amount[2].replaceAll(',', '')) * 100 + Number((amount[3] ?? '').padEnd(2, '0'))
-  return cents <= maxCents ? (amount[1] === '-' ? -cents : cents) : null
+  const text = plainMinus(String(value ?? '').trim())
+  const amount = moneyValue.exec(text)
+  if (!amount || (amount[1] && amount[2])) return null
+  const [, before, after, whole, decimals = ''] = amount
+  const cents = Number(whole.replaceAll(',', '')) * 100 + Number(decimals.padEnd(2, '0'))
+  return cents <= maxCents ? ((before || after) === '-' ? -cents : cents) : null
 }
 
 export function parseDate(value) {
@@ -41,15 +49,20 @@ export function malaysiaDate(now = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short' }).format(now)
 }
 
+// Strong merchant prefixes also identify names printed without spaces.
+const foodMerchantPrefix = /^(?:restaurant|rest[o0]ran|kedai\s*makan|kopitiam|warung|kafe|caf[eé]|coffeehouse)/i
+const foodWords = /\b(?:restaurant|rest[o0]ran|kedai makan|kopitiam|warung|kafe|cafe|coffee|kopi|food|dining|makan|mamak|bistro|bakery|bakeri|patisserie|catering|pizza|burger|breakfast|dessert|bubble tea|nasi lemak)\b/
+
 export function guessCategory(name, kind) {
-  if (kind === 'income' && /\b(salary|payroll|gaji)\b/i.test(name)) return 'Salary'
+  const words = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  if (kind === 'income' && /\b(?:salary|payroll|gaji)\b/.test(words)) return 'Salary'
   if (kind !== 'expense') return 'Other'
-  if (/\b(restaurant|kopi|cafe|coffee|food|makan|warung|restoran|kedai makan)\b/i.test(name)) return 'Food & drink'
-  if (/\b(toll|petrol|parking|tng rfid|parkir|minyak)\b/i.test(name)) return 'Transport'
-  if (/\b(grocery|groceries|market|mart|supermarket|pasar raya)\b/i.test(name)) return 'Groceries'
-  if (/\b(utility|tenaga|tnb|electric|internet|unifi|bil)\b/i.test(name)) return 'Bills'
-  if (/\b(pharmacy|farmasi|clinic|klinik)\b/i.test(name)) return 'Health'
-  if (/\b(shopee|lazada|retail)\b/i.test(name)) return 'Shopping'
+  if (foodMerchantPrefix.test(words) || foodWords.test(words)) return 'Food & drink'
+  if (/\b(?:toll|petrol|parking|tng rfid|parkir|minyak)\b/.test(words)) return 'Transport'
+  if (/\b(?:grocery|groceries|market|mart|supermarket|pasar raya)\b/.test(words)) return 'Groceries'
+  if (/\b(?:utility|tenaga|tnb|electric|internet|unifi|bil)\b/.test(words)) return 'Bills'
+  if (/\b(?:pharmacy|farmasi|clinic|klinik)\b/.test(words)) return 'Health'
+  if (/\b(?:shopee|lazada|retail)\b/.test(words)) return 'Shopping'
   return 'Other'
 }
 
@@ -61,39 +74,83 @@ function labelledValue(lines, pattern) {
   return ''
 }
 
-const moneyToken = /(?:\b(?:MYR|RM)\s*)?([+-]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?!\d)/gi
+const currencyAmount = new RegExp(String.raw`(?<![\w.])(?:[+-]\s*)?(?:MYR|RM)\s*[+-]?\s*${amountDigits}\.\d{2}(?![\d.])`, 'gi')
+const bareAmount = new RegExp(String.raw`(?<![\w.])[+-]?\s*${amountDigits}\.\d{2}(?![\d.])`, 'g')
 const dateToken = /\b(?:\d{4}-\d\d?-\d\d?|\d\d?[/.-]\d\d?[/.-]\d{4}|\d\d?[\s-]+[a-z]{3,9}[\s,-]+\d{4})\b/i
-const amountLabel = /^(?:total(?: paid| amount)?|amount paid|payment amount|transfer amount|transaction amount|jumlah(?: bayaran| dibayar| transaksi)?)\b\s*[:=-]?\s*(.*)$/i
-const generalAmount = /^(?:amount|amaun)\b\s*[:=-]?\s*(.*)$/i
+const dateLabel = /^(?:transaction date(?:\s*(?:&|and)\s*time)?|payment date|date(?:\s*(?:&|and)\s*time)?|tarikh(?: transaksi)?)\b\s*[:=-]?\s*(.*)$/i
+const amountLabel = /^(?:total(?: paid| amount)?|amount paid|payment amount|transfer amount|transaction amount|jumlah(?: bayaran| dibayar| transaksi)?)\b\s*[:=]?\s*(.*)$/i
+const generalAmount = /^(?:amount|amaun)\b\s*[:=]?\s*(.*)$/i
+const otherAmount = /\b(?:balance|baki|fee|caj|tax|sst|change|per unit)\b/i
+const merchantLabel = /^(?:merchant(?: name)?|paid to|payee(?: name)?|recipient(?: name)?|penerima|nama peniaga|received from|diterima daripada)\b\s*[:=-]?\s*(.*)$/i
+const qrHeading = /\bduit\s*now\s*qr\b/i
+const qrReference = /(?:^|\s)(?:[a-z0-9]\s*[*•]\s*)?qr\s*[-:#]?\s*\d[a-z0-9-]{3,}\b/i
+const receiptMetadata = /^(?:\W*[\d*•]|(?:payments?|expenses?|income|transaction|reference|ref|rujukan|date|tarikh|(?:savings?|current)\s+account|account|akaun|status|split bill|edit transaction|other (?:expenses|income))\b)/i
 
-export function readReceipt(text) {
+function merchantName(value) {
+  const name = value.split(qrReference)[0].split(currencyAmount)[0].trim()
+  if (!/\p{L}{2}/u.test(name) || receiptMetadata.test(name) || name.includes('*')) return ''
+  return redactLedgerDescription(name)
+    .replace(/^(rest[o0]ran|restaurant|kopitiam)(?=\p{L})/iu, '$1 ')
+    .slice(0, 100)
+}
+
+function readMerchant(lines) {
+  const named = merchantName(labelledValue(lines, merchantLabel))
+  if (named) return named
+
+  const qrIndex = lines.findIndex((line) => qrHeading.test(line))
+  if (qrIndex >= 0) {
+    const title = lines[qrIndex].split(qrHeading)[1]?.trim() ?? ''
+    for (const line of [title, ...lines.slice(qrIndex + 1, qrIndex + 5)]) {
+      const candidate = merchantName(line)
+      if (candidate) return candidate
+      if (line.match(currencyAmount)) break
+    }
+  }
+
+  // Cash receipts often put the restaurant's name in the heading.
+  return merchantName(lines.slice(0, 5).find((line) => foodMerchantPrefix.test(line)) ?? '')
+}
+
+function readAmount(lines) {
+  const label = [labelledValue(lines, amountLabel), labelledValue(lines, generalAmount)]
+    .find((value) => value && !otherAmount.test(value) && value.match(bareAmount))
+  const candidates = label ? [label] : lines.filter((line) => !otherAmount.test(line))
+  const values = new Map()
+  for (const line of candidates) {
+    const money = line.match(currencyAmount) ?? (label ? line.match(bareAmount) : null) ?? []
+    for (const value of money) {
+      const cents = parseMoney(value)
+      if (cents) values.set(cents, values.get(cents) || value.includes('+'))
+    }
+  }
+  const amount = values.size === 1 ? [...values.entries()][0] : null
+  const foreign = /\b(?:USD|SGD|IDR|EUR|GBP|THB|JPY|CNY)\s*[+-]?\s*\d/i.test(label || lines.join('\n'))
+  return { cents: foreign ? null : amount?.[0] ?? null, credit: !foreign && amount?.[1] === true, foreign }
+}
+
+export function readReceipt(receipt) {
+  const text = plainMinus(receipt.normalize('NFKC'))
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   const source = /touch\s*['’]?\s*n\s*['’]?\s*go\b|\btng\b/i.test(text) ? 'TNG'
-    : /\b(bank|duitnow|maybank|cimb|rhb|hong leong|public bank|bsn)\b/i.test(text) ? 'Bank' : 'Receipt'
-  const namedPrice = labelledValue(lines, amountLabel) || labelledValue(lines, generalAmount)
-  const currencyLines = lines.filter((line) => /\b(?:RM|MYR)\s*[+-]?\s*\d/i.test(line) &&
-    !/\b(?:balance|baki|fee|caj|tax|sst|change|per unit)\b/i.test(line))
-  const candidates = namedPrice ? [namedPrice] : currencyLines
-  const amounts = new Set(candidates.flatMap((line) =>
-    [...line.matchAll(moneyToken)].map((match) => parseMoney(match[1])).filter((amount) => amount !== null && amount !== 0)))
-  const amount = amounts.size === 1 ? [...amounts][0] : null
-  const foreignCurrency = /\b(?:USD|SGD|IDR|EUR|GBP|THB|JPY|CNY)\s*[+-]?\s*\d/i.test(namedPrice || text)
-  const dated = labelledValue(lines, /^(?:transaction date(?:\s*(?:&|and)\s*time)?|payment date|date(?:\s*(?:&|and)\s*time)?|tarikh(?: transaksi)?)\b\s*[:=-]?\s*(.*)$/i)
+    : /\b(?:bank|duit\s*now|maybank|cimb|rhb|hong leong|public bank|bsn)\b/i.test(text) || qrHeading.test(text) ? 'Bank' : 'Receipt'
+  const { cents, credit, foreign } = readAmount(lines)
+  const dated = labelledValue(lines, dateLabel)
   const dates = (dated ? [dated] : lines).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean)
-  const target = labelledValue(lines, /^(?:merchant(?: name)?|paid to|payee|recipient|penerima|nama peniaga|received from|diterima daripada)\b\s*[:=-]?\s*(.*)$/i)
+  const description = readMerchant(lines)
   const kind = /\b(?:top[- ]?up|reload|own account|akaun sendiri)\b/i.test(text) ? 'transfer'
-    : /\b(?:payment received|money received|received from|refund(?:ed)?|bayaran diterima|diterima daripada|wang diterima)\b/i.test(text) ? 'income'
-    : /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada)\b/i.test(text)
-      || (amount ?? 0) < 0 ? 'expense' : ''
+    : cents < 0 ? 'expense'
+    : credit || /\b(?:payment received|money received|received from|refund(?:ed)?|bayaran diterima|diterima daripada|wang diterima)\b/i.test(text) ? 'income'
+    : /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada|other expenses|expenses|perbelanjaan)\b/i.test(text) ? 'expense' : ''
   return {
-    amount: amount !== null && !foreignCurrency ? (Math.abs(amount) / 100).toFixed(2) : '',
+    amount: cents === null ? '' : (Math.abs(cents) / 100).toFixed(2),
     date: new Set(dates).size === 1 ? dates[0] : '',
-    description: redactLedgerDescription(target).slice(0, 100),
+    description,
     kind,
-    category: guessCategory(target, kind),
+    category: guessCategory(description, kind || 'expense'),
     source,
     pending: /^(?:(?:status|transaction status)\s*[:=-]?\s*)?(?:pending|failed|declined|unsuccessful|cancelled|gagal|dalam proses)\s*$/im.test(text),
-    foreignCurrency,
+    foreignCurrency: foreign,
   }
 }
 

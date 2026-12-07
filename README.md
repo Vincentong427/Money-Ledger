@@ -9,7 +9,7 @@ A browser-based MYR ledger for people who keep payment screenshots and want to t
 
 1. Choose **Try a sample receipt** to see screenshot reading with fictional data.
 2. Crop a receipt to show only the merchant, amount and date. Cover names, account numbers, payment references and QR codes, then tick the confirmation below the scan area.
-3. Review the suggested fields and save the transaction. Mark a wallet top-up or movement between your own accounts as **Transfer**.
+3. Review the suggested fields and save the transaction. On DuitNow QR bank screenshots, the reader can fill in the merchant and signed MYR amount. Restaurant, café and kedai makan names suggest Food & drink. Change the category during review if needed. Mark a wallet top-up or movement between your own accounts as **Transfer**.
 4. Use **Import CSV** to review a statement in bulk, or **Export CSV** to make a private backup.
 
 English and Bahasa Melayu screenshots are read on-device by [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best). [Papa Parse](https://www.papaparse.com/) reads and writes CSV. Screenshots and raw OCR text are temporary. Only the reviewed fields are stored in the current browser. Clear browser data to remove the ledger, and keep a private CSV backup if you need to move between devices.

@@ -52,3 +52,40 @@ test('redacts statement descriptions before import preview or storage', () => {
   const result = readStatement('Date,Description,Amount,Type\n2026-12-07,Contoh 018888888888,5.00,expense')
   assert.equal(result.records[0].description, 'Contoh [redacted]')
 })
+
+test('reads a DuitNow QR bank screenshot with a compact restaurant name and signed ringgit amount', () => {
+  const receipt = [
+    'Other expenses', '02 Dec 2026, 6:19pm', 'DUITNOW QR',
+    'RESTORANCONTOHMUAR O* QR12345678', '−RM 18.20',
+    'Payment', 'SAVING ACCOUNT', '**** **** 1234',
+  ].join('\n')
+  assert.deepEqual(readReceipt(receipt), {
+    amount: '18.20', date: '2026-12-02', kind: 'expense', description: 'RESTORAN CONTOHMUAR',
+    category: 'Food & drink', source: 'Bank', pending: false, foreignCurrency: false,
+  })
+  assert.equal(parseMoney('-RM 18.20'), -1820)
+  assert.equal(parseMoney('RM − 18.20'), -1820)
+  assert.equal(parseMoney('+MYR 18.20'), 1820)
+  assert.equal(parseMoney('-RM -18.20'), null)
+})
+
+test('recognizes an inline bank merchant and withholds a description made only of account metadata', () => {
+  const credit = readReceipt('DuitNow QR\nReceived from: Example Employer\n+ MYR 80.00')
+  assert.equal(credit.kind, 'income')
+  assert.equal(credit.amount, '80.00')
+  assert.equal(readReceipt('DUIT NOW QR Café Contoh\n-RM9.00').category, 'Food & drink')
+  assert.equal(readReceipt('DUITNOW QR\nO* QR12345678\nSAVING ACCOUNT 4321\n-RM 9.00').description, '')
+  assert.equal(readReceipt('Example Bank\nTotal paid\nAvailable balance RM 23.40').amount, '')
+})
+
+test('uses merchant cues from shop receipt headings and leaves unfamiliar stores editable as Other', () => {
+  const expense = readReceipt('KEDAI MAKAN CONTOH\nTarikh: 3 Dis 2026\nJumlah bayaran RM 23.40\nBayaran berjaya')
+  assert.equal(expense.description, 'KEDAI MAKAN CONTOH')
+  assert.equal(expense.date, '2026-12-03')
+  assert.equal(expense.category, 'Food & drink')
+  assert.equal(readReceipt('DUITNOW QR\nCONTOH STATIONERY\n-RM 7.50').category, 'Other')
+  const unsigned = readReceipt('Restoran Contoh\nTotal RM 12.00')
+  assert.equal(unsigned.kind, '')
+  assert.equal(unsigned.category, 'Food & drink')
+  assert.equal(readReceipt('Example Bank\nTransfer amount:\nPayment details\n-RM 23.40').amount, '23.40')
+})

@@ -36,6 +36,7 @@ let ledger = []
 let edit = null
 let staged = null
 let duplicateApproved = false
+let categoryEdited = false
 let deleteConfirmed = false
 let screenshotUrl
 let scanning = false
@@ -189,6 +190,7 @@ function recordFeedback(message) {
 
 function openRecord({ item, scan, file, sample = false } = {}) {
   edit = item ?? null
+  categoryEdited = Boolean(item)
   staged = scan ? { source: scan.source, sample } : null
   duplicateApproved = false
   deleteConfirmed = false
@@ -222,7 +224,11 @@ recordDialog.addEventListener('close', () => {
   el('receipt-image').removeAttribute('src')
 })
 
-recordForm.addEventListener('input', () => {
+recordForm.addEventListener('input', (event) => {
+  if (event.target === fields.category) categoryEdited = true
+  if (!categoryEdited && (event.target === fields.description || event.target === fields.kind)) {
+    fields.category.value = guessCategory(fields.description.value.trim(), fields.kind.value || 'expense')
+  }
   if (!duplicateApproved) return
   duplicateApproved = false
   el('record-save').textContent = 'Save transaction'
