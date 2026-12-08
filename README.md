@@ -3,7 +3,7 @@
 A browser-based MYR ledger for people who keep payment screenshots and want to track everyday expenses without retyping every receipt.
 
 - [Open Money Ledger](https://vincentong427.github.io/Money-Ledger/)
-- [Watch the competition demo](https://github.com/Vincentong427/Money-Ledger/releases/tag/demo)
+- [Download the competition demo (1:47)](https://github.com/Vincentong427/Money-Ledger/releases/download/demo-final/Money-Ledger-Demo-Judges-Cut.mp4)
 
 ## Try it
 
