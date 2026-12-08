@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeLedgers, mergeLedgerStates, parseLedgerState, sanitizeCloudLedger } from '../src/sync.js'
+import { markRecordEdited, mergeLedgers, mergeLedgerStates, parseLedgerState, sanitizeCloudLedger } from '../src/sync.js'
 
 const record = (id, description, cents) => ({ id, description, cents, date: '2026-12-07', kind: 'expense', category: 'Other', source: 'Manual' })
 
-test('merges a local ledger with a cloud copy by record id, keeping both sides and the cloud copy on conflicts', () => {
+test('merges records by id and keeps the cloud copy for a legacy conflict', () => {
   const local = [record('a', 'Kopi Contoh', 2450), record('b', 'Groceries Contoh', 9670)]
   const cloud = [record('b', 'Groceries Contoh edited on phone', 9670), record('c', 'Salary Contoh', 100000)]
   const { merged } = mergeLedgers(local, cloud)
@@ -13,6 +13,25 @@ test('merges a local ledger with a cloud copy by record id, keeping both sides a
   assert.equal(byId.get('a').description, 'Kopi Contoh')
   assert.equal(byId.get('b').description, 'Groceries Contoh edited on phone')
   assert.equal(byId.get('c').description, 'Salary Contoh')
+})
+
+test('sync preserves an edit against an older cloud copy and a stale device', () => {
+  const original = record('a', 'Fictional lunch', 2450)
+  const old = { records: [original], deletedIds: [] }
+  const edited = markRecordEdited({ ...original, cents: 2600, category: 'Food & drink' }, original, 100)
+  const fresh = { records: [edited], deletedIds: [] }
+
+  assert.deepEqual(mergeLedgerStates(fresh, old), fresh)
+  assert.deepEqual(mergeLedgerStates(old, fresh), fresh)
+  assert.deepEqual(sanitizeCloudLedger(fresh.records), [edited])
+})
+
+test('successive edits advance the timestamp even when the device clock is behind', () => {
+  const original = { ...record('a', 'Fictional lunch', 2450), updatedAt: 100 }
+  const edited = markRecordEdited({ ...original, description: 'Fictional dinner' }, original, 90)
+
+  assert.equal(edited.updatedAt, 101)
+  assert.deepEqual(mergeLedgers([edited], [original]).merged, [edited])
 })
 
 test('sanitizes cloud ledger records and drops malformed entries', () => {
@@ -30,7 +49,7 @@ test('sanitizes cloud ledger records and drops malformed entries', () => {
 })
 
 test('a local deletion wins over the older cloud copy and survives a stale device syncing later', () => {
-  const expense = record('a', 'Fictional receipt', 2450)
+  const expense = { ...record('a', 'Fictional receipt', 2450), updatedAt: 100 }
   const keep = record('b', 'Other transaction', 2100)
   const old = { records: [expense, keep], deletedIds: [] }
   const fresh = mergeLedgerStates({ records: [keep], deletedIds: ['a'] }, old)

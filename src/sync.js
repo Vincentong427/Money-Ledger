@@ -1,15 +1,22 @@
-// Ledger merge for cross-device sync. Records carry no per-change timestamps,
-// so merging is deterministic by record id: a record is kept or replaced from
-// whichever side has the newest edit; ids that only exist on one side are kept.
-// Ties (same id, different content) resolve to the cloud copy so every device
-// converges on the same result after one round trip.
-const recordKey = (item) => item.id
 const sameRecord = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+function recordUpdatedAt(record) {
+  const timestamp = record?.updatedAt
+  return Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : 0
+}
+
+export function markRecordEdited(record, previous, now = Date.now()) {
+  return { ...record, updatedAt: Math.max(now, recordUpdatedAt(previous) + 1) }
+}
 
 export function mergeLedgers(localRecords, cloudRecords) {
   const map = new Map()
-  for (const item of localRecords) map.set(recordKey(item), item)
-  for (const item of cloudRecords) map.set(recordKey(item), item)
+  for (const item of localRecords) map.set(item.id, item)
+  for (const item of cloudRecords) {
+    const local = map.get(item.id)
+    // Cloud wins ties, including records from before edits had timestamps.
+    if (!local || recordUpdatedAt(item) >= recordUpdatedAt(local)) map.set(item.id, item)
+  }
   const merged = [...map.values()]
   const changedLocally = localRecords.length !== cloudRecords.length ||
     localRecords.some((item) => !cloudRecords.some((other) => other.id === item.id && sameRecord(item, other)))

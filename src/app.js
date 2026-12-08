@@ -10,7 +10,7 @@ import { addCategory, allCategories, categoryInUse, normalizeCategoryName, readC
 import { currencies, readBaseCurrency, readRates, recordCentsIn, writeRates } from './currency.js'
 import { addFixedExpense, applyFixedExpense, monthlyFixedCents, postedMonths, readFixedExpenses, removeFixedExpense } from './recurring.js'
 
-import { parseLedgerState } from './sync.js'
+import { markRecordEdited, parseLedgerState } from './sync.js'
 
 setupCalculator()
 
@@ -499,7 +499,7 @@ recordForm.addEventListener('submit', (event) => {
   }
   if (storeLedger((items) => {
     if (edit && !items.some((item) => item.id === edit.id)) throw new Error('Edited record was removed')
-    return edit ? items.map((item) => item.id === edit.id ? entry : item) : [entry, ...items]
+    return edit ? items.map((item) => item.id === edit.id ? markRecordEdited(entry, item) : item) : [entry, ...items]
   }, edit ? 'Transaction updated.' : 'Transaction saved.')) {
     const select = el('period')
     if (select.value !== 'all') select.value = date.slice(0, 7)
