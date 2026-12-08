@@ -1,20 +1,34 @@
 # Money Ledger
 
-A browser-based MYR ledger for people who keep payment screenshots and want to track everyday expenses without retyping every receipt.
+Money Ledger helps Malaysian students and households who pay by bank transfer, DuitNow QR or e-wallet turn receipt screenshots into a spending record without retyping the details.
 
-- [Open Money Ledger](https://vincentong427.github.io/Money-Ledger/)
-- [Download the competition demo (1:47)](https://github.com/Vincentong427/Money-Ledger/releases/download/demo-final/Money-Ledger-Demo-Judges-Cut.mp4)
+| ILMUcode Jom Bina | Link |
+| --- | --- |
+| Working product | [Open Money Ledger](https://vincentong427.github.io/Money-Ledger/) |
+| Demo video | [Download the 1:47 walkthrough](https://github.com/Vincentong427/Money-Ledger/releases/download/demo-final/Money-Ledger-Demo-Judges-Cut.mp4) |
+| Build-week Git history | [View the 7 December 2026 commits](https://github.com/Vincentong427/Money-Ledger/commits/c0619dddce8af95113e5bec982b3331c75c55526/) |
 
-## Try it
+## Try it without an account
 
-1. Choose **Try a sample receipt** to see screenshot reading with fictional data.
-2. Crop a receipt to show only the merchant, amount and date. Cover names, account numbers, payment references and QR codes, then tick the confirmation below the scan area.
-3. Review the suggested fields and save the transaction. On DuitNow QR bank screenshots, the reader can fill in the merchant and signed MYR amount. Restaurant, café and kedai makan names suggest Food & drink. The reader tries another layout when key fields are missing and leaves conflicting readings for you to check. The category suggestion can reuse a consistent choice from your saved transactions with the same merchant. Mark a wallet top-up or movement between your own accounts as **Transfer**.
-4. Use **Import CSV** to review a statement in bulk, or **Export CSV** to make a private backup.
+1. Select **Try a sample receipt** to preview the merchant, amount, date and category suggested from a fictional TNG receipt.
+2. To try saving, use **Add transaction** with fictional values or scan a receipt after covering personal names, account numbers, payment references and QR codes. Check the suggested fields before saving. Record wallet top-ups and movements between your own accounts as **Transfer**.
+3. Select a spending category to filter the ledger. You can edit a row, post a monthly bill from **Fixed expenses**, or download a backup with **Export CSV**.
 
-English and Bahasa Melayu screenshots are read on-device by [Tesseract.js](https://github.com/naptha/tesseract.js) and [Tesseract language data](https://github.com/tesseract-ocr/tessdata_best). [Papa Parse](https://www.papaparse.com/) reads and writes CSV. Screenshots and raw OCR text are temporary. Only the reviewed fields are stored in the current browser. Clear browser data to remove the ledger, and keep a private CSV backup if you need to move between devices.
+## Build-week evidence
 
-**Optional account sync.** The app can offer email sign-in backed by Firebase Authentication and Firestore, so one account can be used across devices. Sync is opt-in: the sidebar shows a sign-in button only when a Firebase project is configured in `src/firebase-config.js`, and the published demo runs unconfigured, staying fully local. Signed-in ledgers are merged by transaction id across devices, and signing out leaves the local copy in place.
+The public repository has 15 commits from 7 December 2026 MYT. The `demo-final` tag points to that evening's build. The live site runs from `main`, which also includes the 8 December corrections for transaction edit sync and browser caching.
+
+- ILMUcode task **Redact Ledger Description with JS Tests** informed the English and Bahasa Melayu identifier filter. [ILMUcode-related change and regression test](https://github.com/Vincentong427/Money-Ledger/commit/097b19f)
+- DuitNow QR parsing reads the merchant and signed amount. Restaurant, café and kedai makan names suggest **Food & drink**. [Bank receipt implementation](https://github.com/Vincentong427/Money-Ledger/commit/055136a)
+- The reader retries a different layout when fields are missing and flags conflicting readings for review. Category suggestions can reuse a consistent choice from saved transactions with the same merchant. [Receipt review improvements](https://github.com/Vincentong427/Money-Ledger/commit/5a28693)
+
+The demo uses fictional data. Proof of use from a consenting person outside the team belongs in the [competition submission portal](https://hackathon.ilmu.ai/competitions/2).
+
+## How it works
+
+English and Bahasa Melayu screenshots are read on-device with [Tesseract.js](https://github.com/naptha/tesseract.js) and its [language data](https://github.com/tesseract-ocr/tessdata_best). [Papa Parse](https://www.papaparse.com/) reads and writes CSV. Screenshots and raw OCR text are temporary. Only reviewed transaction fields are saved in the browser. Receipt scanning needs no AI service credentials.
+
+Optional email sign-in uses [Firebase Authentication and Cloud Firestore](https://firebase.google.com/) to sync saved transactions across devices. If you sign in, the reviewed ledger syncs to your account. Signing out leaves the local copy in place.
 
 ## Run locally
 
@@ -42,11 +56,3 @@ Monthly commitments like rent, insurance and subscriptions can be saved once und
 ## Multi-currency
 
 Transactions can be recorded in MYR or SGD, chosen per transaction in the entry form. The exchange rate to ringgit is entered (or accepted from the default) when saving an SGD transaction and kept on that record, so historical totals stay stable. Overview totals, the spending chart and net cash flow are shown in a base currency — RM by default, switchable to S$ in the period controls. Each transaction's own currency is always shown in the table. Receipt scanning reads `S$`/`SGD` amounts directly; other foreign currencies are still flagged for manual review.
-
-## Competition evidence
-
-The team can verify the development contribution in the ILMUcode task **Redact Ledger Description with JS Tests** from 7 December 2026. Its two-pass design helped shape the English and Bahasa Melayu identifier filter, reviewed and tested before use. ILMUcode was used for development. The running site reads receipts locally and requires no AI service credentials.
-
-The demo uses fictional receipts to demonstrate the workflow. A separate, consenting person outside the team must use the product, with their approved proof submitted through the official portal. Keep personal and financial account information out of demo and proof materials. Enable judge access only through the public demo and repository links.
-
-The [ILMUcode Jom Bina competition page](https://hackathon.ilmu.ai/competitions/2) lists the required submission materials. Confirm team eligibility and use the 8 December 2026, 11:59 a.m. MYT cutoff stated in section 9.1 of the competition terms.
