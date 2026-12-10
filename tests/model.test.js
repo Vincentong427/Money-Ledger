@@ -3,7 +3,7 @@ import test from 'node:test'
 import Papa from 'papaparse'
 import { redactLedgerDescription } from '../src/privacy.js'
 globalThis.Papa = Papa
-const { combineReceiptReads, exportStatement, parseDate, parseMoney, readReceipt, readStatement, savedMerchantCategory, similarTransaction } = await import('../src/model.js')
+const { bankReceiptCurrencyLine, combineReceiptReads, exportStatement, parseDate, parseMoney, readReceipt, readStatement, savedMerchantCategory, similarTransaction } = await import('../src/model.js')
 
 test('validates MYR and SGD amounts and Malaysian date formats without rounding', () => {
   assert.deepEqual(parseMoney('RM 1,200.05'), { cents: 120005, currency: 'MYR' })
@@ -127,6 +127,45 @@ test('reads a Singapore receipt with an S$ total and keeps the SGD currency thro
   const draft = combineReceiptReads(scan, readReceipt('Total: S$12.80'))
   assert.equal(draft.amount, '12.80')
   assert.equal(draft.currency, 'SGD')
+})
+
+test('reads the account charge and displayed date on a cross-currency card transaction', () => {
+  const receipt = [
+    'Transaction details X', 'SGD 5.64', 'Yesterday, 9 Dec 2026', 'Settled',
+    'Description', 'UMC-S CAUSEWAYLINK-HQ JO MYS 07DEC', 'MYR17.25',
+    'Purchase date: 07 Dec 2026', 'Transaction Type', 'Point-of-Sale Transaction', 'POS',
+    "You may see more details like the", "merchant's name, logo and category",
+  ].join('\n')
+  assert.deepEqual(readReceipt(receipt), {
+    amount: '5.64', currency: 'SGD', date: '2026-12-09', description: 'Causeway Link',
+    kind: 'expense', category: 'Transport', source: 'Bank', pending: false, foreignCurrency: false, conflicts: [],
+  })
+
+  const unclear = receipt.replace('SGD 5.64', 'seo 5.64')
+  assert.equal(bankReceiptCurrencyLine(unclear), 'seo 5.64')
+  assert.equal(readReceipt(unclear).amount, '')
+  assert.equal(bankReceiptCurrencyLine(receipt), '')
+  assert.equal(combineReceiptReads(readReceipt(unclear), readReceipt(receipt)).currency, 'SGD')
+})
+
+test('prefers the displayed transit merchant to card statement codes', () => {
+  const receipt = [
+    'Transaction details', 'SMRT Buses / trains', 'SGD 18.60', 'Tuesday, 8 Dec 2026', 'Settled',
+    'Description', 'UMC-S BUS/MRT 000123456 SI SGP 29NOV',
+    'Transaction Type', 'Point-of-Sale Transaction', 'POS', 'Category', 'Transportation',
+  ].join('\n')
+  assert.deepEqual(readReceipt(receipt), {
+    amount: '18.60', currency: 'SGD', date: '2026-12-08', description: 'SMRT Buses / trains',
+    kind: 'expense', category: 'Transport', source: 'Bank', pending: false, foreignCurrency: false, conflicts: [],
+  })
+  assert.equal(readReceipt(receipt.replace('SGD 18.60', 'USD 18.60')).foreignCurrency, true)
+  assert.equal(bankReceiptCurrencyLine('Some receipt\nsep 18.60'), '')
+})
+
+test('does not guess the currency when two receipt totals have the same number', () => {
+  const receipt = readReceipt('RM 18.60\nSGD 18.60')
+  assert.equal(receipt.amount, '')
+  assert.deepEqual(receipt.conflicts, ['amount'])
 })
 
 test('round-trips SGD records with currency and rate through CSV export and import', () => {

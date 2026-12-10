@@ -1,6 +1,6 @@
 import { setupCalculator } from './calculator.js'
 import {
-  categories, combineReceiptReads, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
+  bankReceiptCurrencyLine, categories, combineReceiptReads, exportStatement, guessCategory, kinds, malaysiaDate, parseDate, parseMoney,
   readReceipt, readStatement, receiptFields, savedMerchantCategory, similarTransaction,
 } from './model.js'
 import { redactLedgerDescription } from './privacy.js'
@@ -523,18 +523,52 @@ el('remove-record').addEventListener('click', () => {
   } else recordFeedback('Could not remove the transaction.')
 })
 
-async function readScatteredText(worker, canvas) {
+async function readAlternateText(worker, canvas, mode, rectangle) {
   let timeout
   const deadline = new Promise((_, reject) => {
     timeout = setTimeout(() => reject(new Error('Second scan timed out')), 12_000)
   })
   try {
     const read = worker
-      .setParameters({ tessedit_pageseg_mode: globalThis.Tesseract.PSM.SPARSE_TEXT })
-      .then(() => worker.recognize(canvas))
+      .setParameters({
+        tessedit_pageseg_mode: mode,
+        tessedit_char_whitelist: rectangle ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz$' : '',
+      })
+      .then(() => worker.recognize(canvas, { rectangle }, { text: true, blocks: !rectangle }))
     return await Promise.race([deadline, read])
   } finally {
     clearTimeout(timeout)
+  }
+}
+
+async function readReceiptResult(worker, canvas, { text, blocks }) {
+  const draft = readReceipt(text)
+  if (draft.amount || draft.foreignCurrency || draft.conflicts.includes('amount')) return draft
+
+  const amountLine = bankReceiptCurrencyLine(text)
+  if (!amountLine) return draft
+  const rows = blocks?.flatMap((block) => block.paragraphs.flatMap((paragraph) => paragraph.lines))
+  const box = rows?.find((line) => line.text.trim() === amountLine)?.words[0]?.bbox
+  if (!box) return draft
+
+  // The currency is printed smaller than the amount and can be misread when
+  // OCR treats them as one line. Read just the currency word at its own scale.
+  const left = Math.max(0, box.x0 - 8)
+  const top = Math.max(0, box.y0 - 7)
+  const rectangle = {
+    left, top,
+    width: Math.min(canvas.width, box.x1 + 8) - left,
+    height: Math.min(canvas.height, box.y1 + 7) - top,
+  }
+  try {
+    const result = await readAlternateText(worker, canvas, globalThis.Tesseract.PSM.SINGLE_WORD, rectangle)
+    const code = result.data.text.trim().toUpperCase()
+    if (!/^(?:[A-Z]{3}|RM|S\$)$/.test(code)) return draft
+    const corrected = text.split(/\r?\n/).map((line) =>
+      line.trim() === amountLine ? amountLine.replace(/^\S+/, code) : line)
+    return readReceipt(corrected.join('\n'))
+  } catch {
+    return draft
   }
 }
 
@@ -580,17 +614,17 @@ async function scanReceipt(file, sample = false) {
         }
       },
     })
-    const result = await worker.recognize(canvas)
+    const result = await worker.recognize(canvas, {}, { text: true, blocks: true })
     let hasText = Boolean(result.data.text.trim())
-    scan = readReceipt(result.data.text)
+    scan = await readReceiptResult(worker, canvas, result.data)
     if (!scan.foreignCurrency && receiptFields.some((field) => !scan[field])) {
       secondPass = true
       status.textContent = 'Checking another layout…'
       scanProgress.removeAttribute('value')
       try {
-        const alternative = await readScatteredText(worker, canvas)
+        const alternative = await readAlternateText(worker, canvas, globalThis.Tesseract.PSM.SPARSE_TEXT)
         hasText ||= Boolean(alternative.data.text.trim())
-        scan = combineReceiptReads(scan, readReceipt(alternative.data.text))
+        scan = combineReceiptReads(scan, await readReceiptResult(worker, canvas, alternative.data))
       } catch {
         // The first scan still provides a draft if the second one cannot finish.
       }

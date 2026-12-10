@@ -87,7 +87,7 @@ export function guessCategory(name, kind) {
   if (kind === 'income' && /\b(?:salary|payroll|gaji)\b/.test(words)) return 'Salary'
   if (kind !== 'expense') return 'Other'
   if (foodMerchantPrefix.test(words) || foodWords.test(words)) return 'Food & drink'
-  if (/\b(?:toll|petrol|parking|tng rfid|parkir|minyak)\b/.test(words)) return 'Transport'
+  if (/\b(?:toll|petrol|parking|tng rfid|parkir|minyak|causeway\s?link|smrt|mrt|bus(?:es)?|trains?)\b/.test(words)) return 'Transport'
   if (/\b(?:grocery|groceries|market|mart|supermarket|pasar raya)\b/.test(words)) return 'Groceries'
   if (/\b(?:utility|tenaga|tnb|electric|internet|unifi|bil)\b/.test(words)) return 'Bills'
   if (/\b(?:pharmacy|farmasi|clinic|klinik)\b/.test(words)) return 'Health'
@@ -111,6 +111,12 @@ const amountLabel = /^(?:total(?: paid| amount)?|amount paid|payment amount|tran
 const generalAmount = /^(?:amount|amaun)\b\s*[:=]?\s*(.*)$/i
 const otherAmount = /\b(?:balance|baki|fee|caj|tax|sst|change|per unit)\b/i
 const merchantLabel = /^(?:merchant(?: name)?|paid to|payee(?: name)?|recipient(?: name)?|penerima|nama peniaga|received from|diterima daripada)\b\s*[:=-]?\s*(.*)$/i
+const bankDescription = /^description\b\s*[:=-]?\s*(.*)$/i
+const pointOfSale = /\bpoint[- ]+of[- ]+sale\b|^pos$/i
+const foreignCurrencyCode = 'USD|IDR|EUR|GBP|THB|JPY|CNY|AED|AUD'
+const foreignAmount = new RegExp(String.raw`\b(?:${foreignCurrencyCode})\s*[+-]?\s*\d`, 'i')
+const knownCurrency = new RegExp(String.raw`^(?:SGD|S\$|MYR|RM|${foreignCurrencyCode})$`, 'i')
+const unlabelledBankAmount = new RegExp(String.raw`^([a-z$]{2,4})\s+([+-]?\s*${amountDigits}\.\d{2})$`, 'i')
 const qrHeading = /\bduit\s*now\s*qr\b/i
 const qrReference = /(?:^|\s)(?:[a-z0-9]\s*[*•]\s*)?qr\s*[-:#]?\s*\d[a-z0-9-]{3,}\b/i
 const receiptMetadata = /^(?:\W*[\d*•]|(?:payments?|expenses?|income|transaction|reference|ref|rujukan|date|tarikh|(?:savings?|current)\s+account|account|akaun|status|split bill|edit transaction|other (?:expenses|income))\b)/i
@@ -141,6 +147,37 @@ function readMerchant(lines) {
   return merchantName(lines.slice(0, 5).find((line) => foodMerchantPrefix.test(line)) ?? '')
 }
 
+function receiptLines(text) {
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+}
+
+function bankPosHeader(lines) {
+  const title = lines.findIndex((line) => /^transaction details\b/i.test(line))
+  const details = lines.findIndex((line) => bankDescription.test(line))
+  return title >= 0 && details > title && lines.some((line) => pointOfSale.test(line))
+    ? lines.slice(title + 1, details) : null
+}
+
+export function bankReceiptCurrencyLine(text) {
+  const header = bankPosHeader(receiptLines(text))
+  return header?.find((line) => {
+    const match = unlabelledBankAmount.exec(line)
+    return match && !knownCurrency.test(match[1])
+  }) ?? ''
+}
+
+function readBankMerchant(header, lines) {
+  const amountRow = header.findIndex((line) => line.match(currencyAmount) || unlabelledBankAmount.test(line))
+  const display = merchantName(header[amountRow - 1] ?? '')
+  if (display.length > 3) return display
+
+  // Card statements can append terminal IDs, country codes and short dates.
+  const memo = labelledValue(lines, bankDescription).replace(/^umc[- ]+s\s+/i, '')
+    .split(/\s+(?=\d{5,}\b|\d{4}(?:[- ]\d{4}){2,}\b|\d{1,2}[a-z]{3}\b|(?:[a-z]{2,3}\s+)?(?:mys|sgp)\b)/i)[0]
+  const name = merchantName(memo) || display
+  return /^causeway\s*link(?:-hq)?$/i.test(name) ? 'Causeway Link' : name
+}
+
 function readAmount(lines) {
   const label = [labelledValue(lines, amountLabel), labelledValue(lines, generalAmount)]
     .find((value) => value && !otherAmount.test(value) && value.match(bareAmount))
@@ -150,31 +187,37 @@ function readAmount(lines) {
     const money = line.match(currencyAmount) ?? (label ? line.match(bareAmount) : null) ?? []
     for (const value of money) {
       const parsed = parseMoney(value)
-      if (parsed && parsed.cents) values.set(parsed.cents, values.get(parsed.cents) || value.includes('+'))
+      if (!parsed?.cents) continue
+      const key = parsed.currency + ':' + parsed.cents
+      values.set(key, { ...parsed, credit: values.get(key)?.credit || value.includes('+') })
     }
   }
-  const amount = values.size === 1 ? [...values.entries()][0] : null
+  const amount = values.size === 1 ? values.values().next().value : null
   const text = label || lines.join('\n')
   // Supported currencies read directly; other foreign currencies are flagged
   // for manual entry rather than silently mis-tagged as ringgit.
   const sgd = /(?:^|[^a-z])S\$|(?:^|\s)SGD\s*[+-]?\s*\d/i.test(text)
-  const foreign = !sgd && /\b(?:USD|IDR|EUR|GBP|THB|JPY|CNY|AED|AUD)\s*[+-]?\s*\d/i.test(text)
-  return { cents: foreign ? null : amount?.[0] ?? null, currency: sgd ? 'SGD' : 'MYR', credit: !foreign && amount?.[1] === true, foreign, ambiguous: values.size > 1 }
+  const foreign = !sgd && foreignAmount.test(text)
+  return { cents: foreign ? null : amount?.cents ?? null, currency: amount?.currency ?? (sgd ? 'SGD' : 'MYR'), credit: !foreign && amount?.credit === true, foreign, ambiguous: values.size > 1 }
 }
 
 export function readReceipt(receipt) {
   const text = plainMinus(receipt.normalize('NFKC'))
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  const source = /touch\s*['’]?\s*n\s*['’]?\s*go\b|\btng\b/i.test(text) ? 'TNG'
+  const lines = receiptLines(text)
+  const bankHeader = bankPosHeader(lines)
+  const source = bankHeader ? 'Bank' : /touch\s*['’]?\s*n\s*['’]?\s*go\b|\btng\b/i.test(text) ? 'TNG'
     : /\b(?:bank|duit\s*now|maybank|cimb|rhb|hong leong|public bank|bsn)\b/i.test(text) || qrHeading.test(text) ? 'Bank' : 'Receipt'
-  const { cents, currency, credit, foreign, ambiguous } = readAmount(lines)
-  const dated = labelledValue(lines, dateLabel)
-  const dates = new Set((dated ? [dated] : lines).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean))
-  const description = readMerchant(lines)
+  // The transaction summary contains the account charge. The memo can contain
+  // the original-currency amount and a different purchase date.
+  const summary = bankHeader ?? lines
+  const { cents, currency, credit, foreign, ambiguous } = readAmount(summary)
+  const dated = labelledValue(summary, dateLabel)
+  const dates = new Set((dated ? [dated] : summary).map((line) => parseDate(line.match(dateToken)?.[0])).filter(Boolean))
+  const description = bankHeader ? readBankMerchant(bankHeader, lines) : readMerchant(lines)
   const kind = /\b(?:top[- ]?up|reload|own account|akaun sendiri)\b/i.test(text) ? 'transfer'
     : cents < 0 ? 'expense'
     : credit || /\b(?:payment received|money received|received from|refund(?:ed)?|bayaran diterima|diterima daripada|wang diterima)\b/i.test(text) ? 'income'
-    : /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada|other expenses|expenses|perbelanjaan)\b/i.test(text) ? 'expense' : ''
+    : bankHeader || /\b(?:paid to|payment successful|purchase|payee|debit|transfer to|sent to|dibayar|bayaran berjaya|pembelian|dihantar kepada|other expenses|expenses|perbelanjaan)\b/i.test(text) ? 'expense' : ''
   return {
     amount: cents === null ? '' : (Math.abs(cents) / 100).toFixed(2),
     currency,
@@ -196,7 +239,7 @@ export function combineReceiptReads(first, second) {
     draft.source = first.source === 'Receipt' ? second.source : second.source === 'Receipt' ? first.source : 'Receipt'
   }
   // Conflicting currencies (SGD vs MYR) are treated as an amount conflict for review.
-  if (first.currency && second.currency && first.currency !== second.currency) conflicts.add('amount')
+  if (first.amount && second.amount && first.currency !== second.currency) conflicts.add('amount')
 
   for (const field of receiptFields) {
     const initial = first[field]
@@ -206,6 +249,7 @@ export function combineReceiptReads(first, second) {
     draft[field] = conflicts.has(field) ? '' : initial || alternative
   }
   if (conflicts.has('amount')) draft.currency = ''
+  else if (!first.amount && second.amount) draft.currency = second.currency
 
   if (draft.foreignCurrency) draft.amount = ''
   draft.category = guessCategory(draft.description, draft.kind || 'expense')
